@@ -353,8 +353,10 @@ function Hero({ mintedIds, onSubmitId, onOpenLook, onExplore, apefest = false, e
                         data-apefest={apefest ? 'on' : undefined}
                         role="img" aria-label={`AFA #${HERO_ID} trying on traits`}>
                         {layers.a && <img src={layers.a} alt={`Styling preview for AFA #${HERO_ID}`} width="480" height="480" decoding="sync"
+                            fetchPriority={layers.front === 'a' ? 'high' : undefined}
                             className={`hero-ape ${layers.front === 'a' ? 'is-front' : ''}`} />}
                         {layers.b && <img src={layers.b} alt={`Styling preview for AFA #${HERO_ID}`} width="480" height="480" decoding="sync"
+                            fetchPriority={layers.front === 'b' ? 'high' : undefined}
                             className={`hero-ape ${layers.front === 'b' ? 'is-front' : ''}`} />}
                     </div>
                     <div className="hero-caption">
@@ -489,6 +491,7 @@ function MintedGalleryItem({ id, imageUrl, isFailed, isSelected, onSelect, onBec
                     </>
                 ) : (
                     <div className={`gallery-skeleton ${isFailed ? 'is-failed' : ''}`}>
+                        {isFailed && <span className="gallery-skeleton-label">Retry…</span>}
                     </div>
                 )}
             </div>
@@ -604,26 +607,32 @@ function App() {
         let lastError = null;
 
         const edgePicker = /^\/img\/get-asset(-preview)?(\?|$)/.test(pathWithQuery);
-        const bases = edgePicker ? [''] : apiBaseCandidates;
-        for (const baseUrl of bases) {
+        const candidates = edgePicker
+            ? [pathWithQuery, ...apiBaseCandidates.map((base) => `${base}${pathWithQuery.replace(/^\/img\//, '/api/')}`)]
+            : apiBaseCandidates.map((base) => `${base}${pathWithQuery}`);
+        for (const url of candidates) {
             try {
-                const url = edgePicker ? pathWithQuery : `${baseUrl}${pathWithQuery}`;
-                // Renders are deterministic per URL but the server sends no-cache and re-renders each time
-                // (2-4s, ~400KB). Keep them in Cache Storage so repeat views/visits don't hit the server.
-                const cacheable = RENDER_CACHE && /^\/api\/get-asset(-preview)?\?/.test(pathWithQuery);
+                // Renders are deterministic per URL; keep them in Cache Storage so repeat views/visits
+                // stay instant even offline or during GAE cold starts.
+                const cacheable = RENDER_CACHE && /^\/(img|api)\/get-asset(-preview)?\?/.test(pathWithQuery) && !/[?&]refresh=1(&|$)/.test(pathWithQuery);
+                const cacheKeyUrl = pathWithQuery.replace(/^\/img\//, '/api/');
                 if (cacheable) {
-                    const hit = await RENDER_CACHE.then((c) => c && c.match(url)).catch(() => null);
+                    const hit = await RENDER_CACHE.then((c) => c && (c.match(cacheKeyUrl) || c.match(url))).catch(() => null);
                     if (hit) return await parser(hit);
                 }
                 const response = await fetchWithTimeout(url, API_TIMEOUT_MS);
                 if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
+                    const err = new Error(`HTTP ${response.status}`);
+                    err.status = response.status;
+                    throw err;
                 }
-                if (cacheable) RENDER_CACHE.then((c) => c && c.put(url, response.clone())).catch(() => null);
+                if (cacheable) RENDER_CACHE.then((c) => c && c.put(cacheKeyUrl, response.clone())).catch(() => null);
                 return await parser(response);
             } catch (err) {
                 lastError = err;
-                debug('API base failed, trying next', { baseUrl, pathWithQuery, err });
+                debug('API base failed, trying next', { url, pathWithQuery, err });
+                // Don't retry a 403 NOT_MINTED across duplicate bases unnecessarily if same upstream.
+                if (err && err.status === 403 && url === candidates[candidates.length - 1]) break;
             }
         }
 
@@ -674,6 +683,7 @@ function App() {
     const previewOnlyRef = useRef(false);
     previewOnlyRef.current = previewOnly;
     const [syncPendingTokenId, setSyncPendingTokenId] = useState('');
+    const [renderError, setRenderError] = useState('');
     const suggestionsRef = useRef(null);
     const activeRenderRequestRef = useRef(0);
     const mintPreviewLoadingRef = useRef(new Set());
@@ -872,10 +882,10 @@ function App() {
         const previewQuery = new URLSearchParams({
             tokenId: id,
             assetType: 'AFA',
-            size: '256' // list tiles: small WebP from the server
+            size: '256' // list tiles: small WebP from the server (CDN-cached via /img)
         });
-        const fetchPreviewBlob = () => fetchFromAnyBase(
-            `/api/get-asset?${previewQuery.toString()}`,
+        const fetchPreviewBlob = (extra = '') => fetchFromAnyBase(
+            pickerTilePath('get-asset', `${previewQuery.toString()}${extra}`),
             (response) => response.blob()
         );
 
@@ -887,7 +897,7 @@ function App() {
                         (response) => response.json()
                     ).catch(() => null);
                 }
-                const blob = await fetchPreviewBlob();
+                const blob = await fetchPreviewBlob(attempt > 0 ? '&refresh=1' : '');
                 if (!blob || blob.size === 0) throw new Error('empty preview');
                 return URL.createObjectURL(blob);
             } catch (error) {
@@ -987,21 +997,46 @@ function App() {
         // ApeFest: background off (transparent), every other asset stays; the look is applied last, client-side.
         // Unminted keeps the original background: the launch key (afa key_reply) removes it to #0b0b0c.
         if (isApefest && !isPreviewOnly) queryParams.set('thirdAssetType', 'transparent');
-        const fetchAssetBlob = () => fetchFromAnyBase(
-            `/api/${isPreviewOnly ? 'get-asset-preview' : 'get-asset'}?${queryParams.toString()}`,
-            (response) => response.blob()
-        );
+        const endpointName = isPreviewOnly ? 'get-asset-preview' : 'get-asset';
+        const fetchAssetBlob = (forceRefresh = false) => {
+            const q = new URLSearchParams(queryParams);
+            if (forceRefresh && !isPreviewOnly) q.set('refresh', '1');
+            return fetchFromAnyBase(
+                pickerTilePath(endpointName, q.toString()),
+                (response) => response.blob()
+            );
+        };
 
         const refreshMintCache = () => fetchFromAnyBase(
             '/api/minted-token-ids?refresh=1',
             (response) => response.json()
-        );
+        ).catch(() => null);
 
-        fetchAssetBlob()
-        .catch(async (error) => {
-            await refreshMintCache();
-            return fetchAssetBlob();
-        })
+        setRenderError('');
+
+        const fetchWithBackoff = async () => {
+            let lastErr = null;
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                try {
+                    if (attempt > 0 && requestId === activeRenderRequestRef.current) {
+                        setLoaderMessage(attempt === 1 ? 'Waking up image server...' : 'Retrying render...');
+                    }
+                    return await fetchAssetBlob(attempt > 0);
+                } catch (err) {
+                    lastErr = err;
+                    if (requestId !== activeRenderRequestRef.current) throw err;
+                    if (attempt === 0 && !isPreviewOnly) {
+                        await refreshMintCache();
+                    }
+                    if (attempt < 2) {
+                        await wait(800 * (attempt + 1));
+                    }
+                }
+            }
+            throw lastErr;
+        };
+
+        fetchWithBackoff()
         .then(async (rawBlob) => {
             if (requestId !== activeRenderRequestRef.current) return;
             let blob = rawBlob;
@@ -1023,6 +1058,7 @@ function App() {
                 if (requestId !== activeRenderRequestRef.current) return;
             }
             setSyncPendingTokenId('');
+            setRenderError('');
             const newImageUrl = URL.createObjectURL(blob);
     
             // Update the image URL after the fade-out transition (no extra wait if it already finished)
@@ -1040,6 +1076,7 @@ function App() {
             if (requestId !== activeRenderRequestRef.current) return;
             if (isPreviewOnly) {
                 logError('Blurred preview failed', error);
+                setRenderError('Preview image could not be loaded right now. The image server may be waking up.');
                 setShowLoader(false);
                 setFade('fade-in');
                 return;
@@ -1054,6 +1091,7 @@ function App() {
 
             if (chainMinted) {
                 setUnmintedTokenId('');
+                setRenderError('');
                 setSyncPendingTokenId(String(newTokenId));
                 setShowLoader(false);
                 setFade('fade-in');
@@ -1063,6 +1101,7 @@ function App() {
 
             logError('Error fetching asset:', error);
             setSyncPendingTokenId('');
+            setRenderError('');
             setCurrentImageUrl(OVERVIEW_PLACEHOLDER);
             setTokenId('');
             setUnmintedTokenId(String(newTokenId));
@@ -1754,7 +1793,13 @@ function App() {
               {currentImageUrl === OVERVIEW_PLACEHOLDER ? (
                 <OverviewLoopVideo />
               ) : (
-                <img src={currentImageUrl} alt="Ape preview" width="1200" height="1200" />
+                <img
+                  src={currentImageUrl}
+                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : `AFA #${tokenId} preview`) : 'Ape preview'}
+                  width="1200"
+                  height="1200"
+                  fetchPriority="high"
+                />
               )}
               {apefestActive && previewOnly && !showLoader && (
                 // 390: the baked 13px note is ~5px on screen, so a readable page overlay sits on top (>=11px, 60%).
@@ -1854,14 +1899,35 @@ function App() {
 
 
 
+          {renderError && (
+            <div className="claim-prompt" role="alert">
+              <p className="claim-prompt-title">Preview temporarily unavailable</p>
+              <p className="claim-prompt-copy">{renderError}</p>
+              <button
+                type="button"
+                className="claim-prompt-cta"
+                onClick={() => fetchAsset(tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset)}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
           {syncPendingTokenId && (
             <div className="claim-prompt" role="alert">
               <p className="claim-prompt-title">
-                AFA #{syncPendingTokenId} is minted, but preview is unavailable
+                AFA #{syncPendingTokenId} is minted, but the image server is still syncing
               </p>
               <p className="claim-prompt-copy">
-                The editor confirmed this token on-chain, but the image server has not synced yet. Try again in a minute or contact support if this persists.
+                We confirmed your mint on-chain, and the image server is catching up. Give it a moment and retry below.
               </p>
+              <button
+                type="button"
+                className="claim-prompt-cta"
+                onClick={() => fetchAsset(syncPendingTokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset)}
+              >
+                Try again
+              </button>
             </div>
           )}
 

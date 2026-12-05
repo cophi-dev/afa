@@ -2930,15 +2930,36 @@ button.gallery-item:focus-visible {
   justify-content: center;
   min-height: 40px;
   padding: 0 16px;
+  border: 0;
   border-radius: 999px;
   background: #ffc45c;
   color: #111318;
+  font: inherit;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .claim-prompt-cta:hover {
   background: #ffd98a;
+}
+
+.claim-prompt-cta:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.gallery-skeleton.is-failed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gallery-skeleton-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(245, 245, 247, 0.72);
 }
 
 .token-input-row {
