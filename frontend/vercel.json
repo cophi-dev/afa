@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/img/get-asset",
-      "destination": "https://afa-editor.ew.r.appspot.com/api/get-asset"
+      "destination": "/api/img-proxy?endpoint=get-asset"
     },
     {
       "source": "/img/get-asset-preview",
-      "destination": "https://afa-editor.ew.r.appspot.com/api/get-asset-preview"
+      "destination": "/api/img-proxy?endpoint=get-asset-preview"
     },
     {
       "source": "/a/:id",
@@ -27,16 +27,12 @@
           "value": "default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://afa-editor.ew.r.appspot.com; media-src 'self'; font-src 'self'; connect-src 'self' https://afa-editor.ew.r.appspot.com https://afa-mint-progress.vercel.app; form-action 'self'; frame-ancestors 'none'"
         }
       ]
-    },
-    {
-      "source": "/img/get-asset-preview",
-      "headers": [
-        { "key": "CDN-Cache-Control", "value": "public, max-age=300" },
-        { "key": "Vercel-CDN-Cache-Control", "value": "public, max-age=300" }
-      ]
     }
   ],
   "functions": {
+    "api/img-proxy.js": {
+      "maxDuration": 30
+    },
     "api/og-look.js": {
       "maxDuration": 20,
       "includeFiles": "{public/logo-mark.png,lib/fonts/Inter-SemiBold.ttf}"

@@ -384,6 +384,7 @@ def add_asset(image, asset_type, asset_dict):
     
 CLAIM_URL = 'https://www.apefacingapes.com/claim'
 CONTRACT_ADDRESS = '0xfAa0e99EF34Eae8b288CFEeAEa4BF4f5B5f2eaE7'
+MINT_PROGRESS_API_URL = os.environ.get('MINT_PROGRESS_API_URL', 'https://afa-mint-progress.vercel.app/api/mints')
 ETHERSCAN_API_KEY = os.environ.get('ETHERSCAN_API_KEY', '')
 ETHERSCAN_V2_BASE = 'https://api.etherscan.io/v2/api'
 OWNER_OF_SELECTOR = '6352211e'
@@ -454,28 +455,77 @@ def fetch_minted_ids_from_chain():
         return None
 
 
+def fetch_minted_ids_from_progress():
+    """Fetch authoritative mint list from afa-mint-progress (Alchemy webhook + backfill)."""
+    if not MINT_PROGRESS_API_URL:
+        return None
+    try:
+        req = urllib.request.Request(
+            MINT_PROGRESS_API_URL,
+            headers={
+                'Accept': 'application/json',
+                'User-Agent': 'afa-editor-backend/1.0',
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8) as response:
+            data = json.load(response)
+        raw_minted = data.get('minted')
+        count = data.get('count')
+        if not isinstance(raw_minted, list) or not isinstance(count, int) or len(raw_minted) != count:
+            return None
+        ordered = []
+        id_set = set()
+        for raw_id in raw_minted:
+            token_id = str(raw_id).strip()
+            if not token_id.isdigit() or token_id in id_set:
+                continue
+            id_set.add(token_id)
+            ordered.append(token_id)
+        return ordered, id_set
+    except Exception as error:
+        print(f"Mint progress sync error: {error}")
+        return None
+
+
+def _merge_minted_ids(base_order, base_set, incoming_order, incoming_set):
+    """Union mint sets (mints are permanent) while preserving newest-known ordering."""
+    merged_set = set(base_set) | set(incoming_set)
+    merged_order = list(incoming_order)
+    seen = set(incoming_order)
+    for token_id in base_order:
+        if token_id not in seen:
+            seen.add(token_id)
+            merged_order.append(token_id)
+    return merged_order, merged_set
+
+
 def init_minted_ids():
     local_order, local_set = load_minted_ids()
+    merged_order, merged_set = local_order, local_set
+
+    progress_mints = fetch_minted_ids_from_progress()
+    if progress_mints:
+        merged_order, merged_set = _merge_minted_ids(merged_order, merged_set, *progress_mints)
+
     chain_mints = fetch_minted_ids_from_chain()
     if chain_mints:
-        chain_order, chain_set = chain_mints
-        if len(chain_set) >= len(local_set):
-            return chain_order, chain_set
-    return local_order, local_set
+        merged_order, merged_set = _merge_minted_ids(merged_order, merged_set, *chain_mints)
+
+    return merged_order, merged_set
 
 
 minted_ids_order, minted_ids = init_minted_ids()
 
 _mint_sync_lock = threading.Lock()
 _last_chain_sync_at = time.time()
-CHAIN_SYNC_COOLDOWN_SECONDS = 60
+CHAIN_SYNC_COOLDOWN_SECONDS = 30
 _owner_of_cache = {}
 _transfers_cache = {'expires': 0.0, 'result': None}
 _CHAIN_PROXY_CACHE_MAX = 4000
 
 
 def sync_minted_ids_from_chain(force=False):
-    """Refresh in-memory mint cache from Etherscan when chain has newer mints."""
+    """Refresh in-memory mint cache from mint-progress + Etherscan, unioning so mints are never lost."""
     global minted_ids_order, minted_ids, _last_chain_sync_at
 
     now = time.time()
@@ -487,15 +537,28 @@ def sync_minted_ids_from_chain(force=False):
         if not force and (now - _last_chain_sync_at) < CHAIN_SYNC_COOLDOWN_SECONDS:
             return False
 
-        chain_mints = fetch_minted_ids_from_chain()
-        _last_chain_sync_at = time.time()
-        if not chain_mints:
-            return False
+        if force:
+            with _unminted_lock:
+                _unminted_seen.clear()
 
-        chain_order, chain_set = chain_mints
-        if len(chain_set) > len(minted_ids) or force:
-            minted_ids_order = chain_order
-            minted_ids = chain_set
+        prev_len = len(minted_ids)
+        updated_order, updated_set = minted_ids_order, minted_ids
+
+        progress_mints = fetch_minted_ids_from_progress()
+        if progress_mints:
+            updated_order, updated_set = _merge_minted_ids(updated_order, updated_set, *progress_mints)
+
+        chain_mints = fetch_minted_ids_from_chain()
+        if chain_mints:
+            updated_order, updated_set = _merge_minted_ids(updated_order, updated_set, *chain_mints)
+
+        _last_chain_sync_at = time.time()
+        if len(updated_set) > prev_len:
+            minted_ids_order = updated_order
+            minted_ids = updated_set
+            with _unminted_lock:
+                for token_id in updated_set:
+                    _unminted_seen.pop(token_id, None)
             print(f"Mint sync updated cache: {len(minted_ids)} tokens")
             return True
         return False
@@ -632,7 +695,11 @@ def fetch_slim_token_transfers():
 def remember_minted_token(token_id):
     global minted_ids_order, minted_ids
     normalized = normalize_token_id(token_id)
-    if not normalized or normalized in minted_ids:
+    if not normalized:
+        return
+    with _unminted_lock:
+        _unminted_seen.pop(normalized, None)
+    if normalized in minted_ids:
         return
     minted_ids.add(normalized)
     minted_ids_order.append(normalized)
@@ -647,23 +714,24 @@ def normalize_token_id(token_id):
 
 # Perf: an unminted ape's picker fires ~40 preview renders; each used to force a full chain sync
 # + an ownerOf RPC call (5-12 s, and public RPCs answer 429). Remember "not minted" briefly.
-UNMINTED_TTL = 60
+UNMINTED_TTL = 15
 _unminted_seen = {}
 _unminted_lock = threading.Lock()
 
 
-def is_minted(token_id):
+def is_minted(token_id, force=False):
     normalized = normalize_token_id(token_id)
     if not normalized:
         return False
     if normalized in minted_ids:
         return True
     now = time.time()
-    with _unminted_lock:
-        seen = _unminted_seen.get(normalized)
-    if seen and now - seen < UNMINTED_TTL:
-        return False
-    refresh_mint_cache(force=True)
+    if not force:
+        with _unminted_lock:
+            seen = _unminted_seen.get(normalized)
+        if seen and now - seen < UNMINTED_TTL:
+            return False
+    refresh_mint_cache(force=force)
     if normalized in minted_ids:
         return True
     if check_token_minted_via_eth_call(normalized):
@@ -1413,9 +1481,9 @@ def cached_image_response(data, mimetype, cache_control):
 
 
 # Minted renders never change for a given query (traits are static) -> long-lived + immutable.
-CACHE_IMMUTABLE = 'public, max-age=31536000, immutable'
+CACHE_IMMUTABLE = 'public, max-age=31536000, s-maxage=31536000, immutable'
 # Mint-status-dependent (unminted blur): short.
-CACHE_SHORT = 'public, max-age=300'
+CACHE_SHORT = 'public, max-age=300, s-maxage=300'
 
 PREVIEW_SIZE = 512
 PREVIEW_BASE = 32          # same "medium" level as afa-progress /api/og-ape
@@ -1470,7 +1538,8 @@ def get_asset():
     token_id = normalize_token_id(request.args.get('tokenId'))
     if not token_id or int(token_id) > 9999:
         return json_error({'error': 'invalid_id'}, 400)
-    if not is_minted(token_id):
+    force_mint_check = request.args.get('refresh') == '1'
+    if not is_minted(token_id, force=force_mint_check):
         return not_minted_response(token_id)
 
     asset_type = request.args.get('assetType', '')
