@@ -51,7 +51,10 @@ jobs:
 
       - name: Verify traits against manifest
         working-directory: backend
-        run: python scripts/verify_traits.py
+        run: |
+          python3 -m venv /tmp/verify-venv
+          /tmp/verify-venv/bin/pip install -q -r requirements.txt
+          /tmp/verify-venv/bin/python scripts/verify_traits.py
 
       - name: Compute version id
         id: version
