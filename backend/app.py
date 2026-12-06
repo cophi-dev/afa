@@ -370,12 +370,54 @@ def get_image_file(trait_type, value):
         print(f"Accessing fallback asset: {path}")
     return resolve_asset_path(path)
     
-def add_asset(image, asset_type, asset_dict):
+from collections import OrderedDict
+
+# In-memory LRU cache of downscaled RGBA layer PNGs for fast thumbnail compositing (?size=160|256|384).
+# Compositing at 256x256 instead of 1000x1000 processes ~15x fewer pixels and avoids re-reading PNGs from disk.
+LAYER_CACHE_MAX_BYTES = int(os.environ.get('LAYER_CACHE_MAX_BYTES', str(32 * 1024 * 1024)))
+_layer_cache = OrderedDict()
+_layer_cache_bytes = 0
+_layer_lock = threading.Lock()
+
+
+def load_layer_image(path, target_size=None):
+    """Load an RGBA layer image; when target_size is set, cache the resized layer in RAM."""
+    if not target_size:
+        with Image.open(path) as raw:
+            return raw.convert("RGBA")
+
+    key = (path, target_size)
+    with _layer_lock:
+        hit = _layer_cache.get(key)
+        if hit is not None:
+            _layer_cache.move_to_end(key)
+            return hit
+
+    with Image.open(path) as raw:
+        img = raw.convert("RGBA")
+        if img.size != (target_size, target_size):
+            img = img.resize((target_size, target_size), Image.LANCZOS)
+
+    img_bytes = target_size * target_size * 4
+    if img_bytes <= LAYER_CACHE_MAX_BYTES // 4:
+        global _layer_cache_bytes
+        with _layer_lock:
+            old = _layer_cache.pop(key, None)
+            if old is not None:
+                _layer_cache_bytes -= old.width * old.height * 4
+            _layer_cache[key] = img
+            _layer_cache_bytes += img_bytes
+            while _layer_cache_bytes > LAYER_CACHE_MAX_BYTES and _layer_cache:
+                _, evicted = _layer_cache.popitem(last=False)
+                _layer_cache_bytes -= evicted.width * evicted.height * 4
+    return img
+
+
+def add_asset(image, asset_type, asset_dict, target_size=None):
     asset_path = resolve_asset_path(asset_dict.get(asset_type, os.path.join(base_dir, '_blank.png')))
     try:
-        with Image.open(asset_path).convert("RGBA") as asset_image:
-            # All images are already properly sized at 1000x1000
-            image.alpha_composite(asset_image, (0, 0))
+        asset_image = load_layer_image(asset_path, target_size)
+        image.alpha_composite(asset_image, (0, 0))
     except FileNotFoundError:
         print(f"File not found: {asset_path}")
     except Exception as e:
@@ -780,8 +822,9 @@ def load_dubai_ids():
 dubai_ids = load_dubai_ids()
 
 
-def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, mouth_asset_type, hat_asset_type, eyes_asset_type, club_asset_type):
-    ape = next((item for item in data["apes"] if str(item["id"]) == ape_id), None)
+def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, mouth_asset_type, hat_asset_type, eyes_asset_type, club_asset_type, target_size=None):
+    by_id = data.get("_by_id") if isinstance(data, dict) else None
+    ape = by_id.get(str(ape_id)) if by_id is not None else next((item for item in data["apes"] if str(item["id"]) == str(ape_id)), None)
     if not ape:
         print(f"No ape found with id: {ape_id}")
         return None
@@ -792,8 +835,21 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
         second_asset_type = ''
         print(f"Selfie mode: skipping clothes and hand for ape {ape_id}")
 
+    # Fast-path: composite directly at target thumbnail size (e.g. 256x256) for standard renders,
+    # falling back to full 1000x1000 for scaled/framed canvas modes.
+    fast_size = (
+        target_size
+        if (
+            target_size in THUMB_SIZES
+            and third_asset_type not in ('vintage_frame', 'small_ape')
+            and club_asset_type != 'elite'
+        )
+        else None
+    )
+    canvas_size = fast_size or 1000
+
     attributes = ape["metadata"]["attributes"]
-    final_image = Image.new("RGBA", (1000, 1000), (255, 255, 255, 0))
+    final_image = Image.new("RGBA", (canvas_size, canvas_size), (255, 255, 255, 0))
     
     layers = {}
     determined_clothes_path = None # Initialize determined clothes path
@@ -1058,8 +1114,7 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
 
         resolved_path = resolve_asset_path(image_path)
         try:
-            with Image.open(resolved_path).convert("RGBA") as img:
-                layers[trait_type] = img.copy()
+            layers[trait_type] = load_layer_image(resolved_path, fast_size)
         except FileNotFoundError:
             print(f"File not found for trait_type {trait_type}, value {value}: {resolved_path}")
 
@@ -1072,8 +1127,7 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
     ):
         hat_path = resolve_asset_path(hat_assets[hat_asset_type])
         try:
-            with Image.open(hat_path).convert("RGBA") as img:
-                layers['Hat'] = img.copy()
+            layers['Hat'] = load_layer_image(hat_path, fast_size)
             hat_added = True
             print(f"Applied custom hat overlay: {hat_asset_type}")
         except FileNotFoundError:
@@ -1088,8 +1142,8 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
     if determined_clothes_path:
         resolved_clothes_path = resolve_asset_path(determined_clothes_path)
         try:
-            with Image.open(resolved_clothes_path).convert("RGBA") as img:
-                 final_image.alpha_composite(img, (0, 0))
+            img = load_layer_image(resolved_clothes_path, fast_size)
+            final_image.alpha_composite(img, (0, 0))
         except FileNotFoundError:
              print(f"Clothes file not found during explicit composite: {resolved_clothes_path}")
         except Exception as e:
@@ -1109,44 +1163,36 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
     if has_blue_beams and not eyes_asset_type and 'Eyes' in layers:
         final_image.alpha_composite(layers['Eyes'], (0, 0))
 
- 
-
-
-   
-
-
     if has_crazy_eyes and (has_specific_hat or has_selected_specific_hat):
-        crazy_left_eye_path = os.path.join(base_dir, "Special Cases/Eyes/Crazy Left Eye.png")
+        crazy_left_eye_path = resolve_asset_path(os.path.join(base_dir, "Special Cases/Eyes/Crazy Left Eye.png"))
         try:
-            with Image.open(crazy_left_eye_path).convert("RGBA") as crazy_left_eye:
-                final_image.alpha_composite(crazy_left_eye, (0, 0))
+            crazy_left_eye = load_layer_image(crazy_left_eye_path, fast_size)
+            final_image.alpha_composite(crazy_left_eye, (0, 0))
         except FileNotFoundError:
             print(f"File not found for Crazy Left Eye: {crazy_left_eye_path}")
-   
-    
-    
+
     if (has_robot_fur or has_death_bot_fur) and second_asset_type ==  'singe_hoodie':
-        hoodie_path = special_assets['singe_hoodie_robot']
+        hoodie_path = resolve_asset_path(special_assets['singe_hoodie_robot'])
         try:
-            with Image.open(hoodie_path).convert("RGBA") as hoodie:
-                final_image.alpha_composite(hoodie, (0, 0))
+            hoodie = load_layer_image(hoodie_path, fast_size)
+            final_image.alpha_composite(hoodie, (0, 0))
         except FileNotFoundError:
             print(f"File not found for Crazy Left Eye: {hoodie_path}")
     if (has_robot_fur or has_death_bot_fur) and second_asset_type ==  'singe_hoodie_glow':
-        hoodie_glow_path = special_assets['singe_hoodie_glow_robot']
+        hoodie_glow_path = resolve_asset_path(special_assets['singe_hoodie_glow_robot'])
         try:
-            with Image.open(hoodie_glow_path).convert("RGBA") as hoodie:
-                final_image.alpha_composite(hoodie, (0, 0))
+            hoodie = load_layer_image(hoodie_glow_path, fast_size)
+            final_image.alpha_composite(hoodie, (0, 0))
         except FileNotFoundError:
-            print(f"File not found for Crazy Left Eye: {hoodie_path}")
+            print(f"File not found for Crazy Left Eye: {hoodie_glow_path}")
 
     # Blue Beams special overlay: only apply if no custom eyes are selected.
     # Blue Beams renders AFTER Hat so the beams appear IN FRONT of caps/hats.
     if has_blue_beams and not eyes_asset_type:
-        blue_beams_path = os.path.join(base_dir, "Special Cases/Eyes/Blue Beams.png")
+        blue_beams_path = resolve_asset_path(os.path.join(base_dir, "Special Cases/Eyes/Blue Beams.png"))
         try:
-            with Image.open(blue_beams_path).convert("RGBA") as blue_beams:
-                final_image.alpha_composite(blue_beams, (0, 0))
+            blue_beams = load_layer_image(blue_beams_path, fast_size)
+            final_image.alpha_composite(blue_beams, (0, 0))
         except FileNotFoundError:
             print(f"File not found for Blue Beams: {blue_beams_path}")
 
@@ -1165,11 +1211,11 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
     # Add club asset if it wasn't added and is selected
     if club_asset_type in club_assets:
         print(f"Adding selected club asset: {club_asset_type}")
-        add_asset(final_image, club_asset_type, club_assets)
+        add_asset(final_image, club_asset_type, club_assets, target_size=fast_size)
     # Add Dubai asset if it is selected
     if is_dubai_selected:
         print(f"Adding Dubai asset: {club_assets['dubai']}")
-        add_asset(final_image, 'dubai', club_assets)
+        add_asset(final_image, 'dubai', club_assets, target_size=fast_size)
     # Composite all the layers onto the final image
         for layer_type in ['Mouth']:
             if layer_type in layers:
@@ -1178,12 +1224,12 @@ def compose_ape(ape_id, data, asset_type, second_asset_type, third_asset_type, m
     # Add main asset if specified
     if asset_type in main_assets:
         print(f"Adding main asset: {asset_type}")
-        add_asset(final_image, asset_type, main_assets)
+        add_asset(final_image, asset_type, main_assets, target_size=fast_size)
 
     # Add third asset if specified
     if third_asset_type in additional_assets and not frame_selected:
         print(f"Adding third asset: {third_asset_type}")
-        add_asset(final_image, third_asset_type, additional_assets)
+        add_asset(final_image, third_asset_type, additional_assets, target_size=fast_size)
 
     if frame_selected:
         print("Applying vintage frame overlay")
@@ -1369,7 +1415,9 @@ def load_db():
     with _db_lock:
         if _db_cache['data'] is None or _db_cache['mtime'] != mtime:
             with open(path, 'r') as file:
-                _db_cache['data'] = json.load(file)
+                parsed = json.load(file)
+            parsed['_by_id'] = {str(item['id']): item for item in parsed.get('apes', [])}
+            _db_cache['data'] = parsed
             _db_cache['mtime'] = mtime
         return _db_cache['data']
 
@@ -1377,8 +1425,7 @@ def load_db():
 # In-memory LRU of finished renders, keyed by endpoint + full query. Renders are deterministic
 # per query, so identical requests (same picker tiles for every visitor of an ape) are served
 # from memory instead of re-composing (~2-4 s each on F1).
-from collections import OrderedDict
-RENDER_CACHE_MAX_BYTES = int(os.environ.get('RENDER_CACHE_MAX_BYTES', str(96 * 1024 * 1024)))
+RENDER_CACHE_MAX_BYTES = int(os.environ.get('RENDER_CACHE_MAX_BYTES', str(48 * 1024 * 1024)))
 _render_cache = OrderedDict()
 _render_cache_bytes = 0
 _render_lock = threading.Lock()
@@ -1562,15 +1609,17 @@ def get_asset():
         return cached_image_response(hit[0], hit[1], CACHE_IMMUTABLE)
     try:
         data = load_db()
+        size = requested_thumb_size()
         image = compose_ape(token_id, data, asset_type, second_asset_type, third_asset_type,
-                          mouth_asset_type, hat_asset_type, eyes_asset_type, club_asset_type)
+                          mouth_asset_type, hat_asset_type, eyes_asset_type, club_asset_type,
+                          target_size=size)
         if not image:
             return json_error({'error': 'Ape not found'}, 404)
 
         img_io = BytesIO()
-        size = requested_thumb_size()
         if size:
-            image.resize((size, size), Image.LANCZOS).save(img_io, 'WEBP', quality=82, method=4)
+            out_img = image if image.size == (size, size) else image.resize((size, size), Image.LANCZOS)
+            out_img.save(img_io, 'WEBP', quality=82, method=4)
             mimetype = 'image/webp'
         else:
             image.save(img_io, 'PNG')
@@ -1610,7 +1659,8 @@ def get_asset_preview():
             token_id, data,
             request.args.get('assetType', ''), request.args.get('secondAssetType', ''),
             request.args.get('thirdAssetType', ''), request.args.get('mouthAssetType', ''),
-            request.args.get('hatAssetType', ''), request.args.get('eyesAssetType', ''), '')
+            request.args.get('hatAssetType', ''), request.args.get('eyesAssetType', ''), '',
+            target_size=256)
         if not image:
             raise ValueError('Ape not found')
         out = BytesIO()
