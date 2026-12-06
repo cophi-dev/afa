@@ -15,7 +15,7 @@ concurrency:
 
 env:
   GCP_PROJECT_ID: afa-editor
-  GAE_REGION: europe-west
+  GAE_REGION: ew
   ROLLBACK_VERSION: eco-1
   NEVER_TOUCH_VERSION: perf-rb
 
