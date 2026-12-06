@@ -104,7 +104,7 @@ def collect_app_py_paths() -> set[str]:
 
 
 def main() -> int:
-    required = sorted(collect_db_trait_paths() | collect_app_py_paths())
+    required = sorted((collect_db_trait_paths() | collect_app_py_paths()) - set(STAR_GLASSES_OPTIONAL))
     manifest = {
         'generated_from': ['backend/db.json', 'backend/app.py'],
         'traits_root': 'traits',
