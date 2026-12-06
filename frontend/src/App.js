@@ -1518,10 +1518,7 @@ function App() {
 
     // Unminted IDs: thumbnails come from the server already blurred
     // (/api/get-asset-preview), so no sharp ape or asset layer reaches the client.
-    // Minted IDs: picker tiles are zoomed onto the trait item (not the ape), so sharing
-    // the canonical minted hero mannequin (HERO_ID) lets all 10k holders hit the exact same
-    // ~94 Vercel Edge CDN-cached WebPs (~120 ms) instead of triggering 94 cold GAE renders per ape.
-    const stripTokenId = tokenId ? (previewOnly ? tokenId : HERO_ID) : '';
+    const stripTokenId = tokenId;
     const stripEndpoint = previewOnly ? 'get-asset-preview' : 'get-asset';
 
     const shareText = useMemo(() => (apefestActive ? buildApefestShareText(tokenId, !previewOnly) : buildShareText({

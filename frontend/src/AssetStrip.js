@@ -345,9 +345,9 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
             {options.map((option, index) => {
                 const query = new URLSearchParams({ tokenId, assetType: 'AFA' });
                 query.set(param, option.value);
-                // Server-side small WebP (384px covers the 3.5x tile crops on 2x screens); ~20 KB instead of ~450 KB PNG.
-                query.set('size', '384');
                 const useTransparentThumb = apefest && endpoint === 'get-asset';
+                // 256px WebP (~9 KB) for normal 84px tiles (~2x smaller than 384px); keep 384px for ApeFest worker crops.
+                query.set('size', useTransparentThumb ? '384' : '256');
                 if (useTransparentThumb) query.set('thirdAssetType', 'transparent');
                 const cacheKey = `${endpoint}|${tokenId}|${param}|${option.value}${useTransparentThumb ? '|t' : ''}`;
                 return (
