@@ -227,12 +227,11 @@ function AssetThumb({ option, index, active, disabled, onPick, fetchPreview, cac
             if (cancelled) return;
             if (result) setUrl(result); else setFailed(true);
         };
-        // Visible tiles only (viewport, incl. the strip's horizontal clipping), visible ones jump the queue.
-        // Offscreen rows no longer load up front, so the server works on what the user sees.
+        // Visible tiles enqueue in top-to-bottom DOM order (FIFO: Outfit -> Mouth -> Hat -> Eyes -> Hand -> Extra).
         const observer = new IntersectionObserver((entries) => {
             if (!entries.some((e) => e.isIntersecting)) return;
             observer.disconnect();
-            loadPreview(cacheKey, fetchPreview, true).then(apply);
+            loadPreview(cacheKey, fetchPreview, false).then(apply);
         }, { root: null, rootMargin: '200px 120px' });
         // The first tiles of a row (incl. the half-visible one at the strip edge, which the viewport
         // observer can't see through the strip's clipping) load as soon as the row itself is near view.
