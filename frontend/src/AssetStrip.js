@@ -281,6 +281,7 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
     const [options, setOptions] = useState([]);
     const rootRef = useRef(null);
     const [title, setTitle] = useState('');
+    const [canLeft, setCanLeft] = useState(false);
     const [atEnd, setAtEnd] = useState(false);
 
     useEffect(() => {
@@ -293,9 +294,26 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
         setTitle(label ? label.textContent.trim() : '');
     }, [selectRef, tokenId]);
 
-    const onScroll = () => {
+    const syncScrollEdges = () => {
         const el = rootRef.current;
-        if (el) setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+        if (!el) return;
+        setCanLeft(el.scrollLeft > 4);
+        setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+    };
+    useEffect(() => {
+        syncScrollEdges();
+        const el = rootRef.current;
+        if (!el || typeof ResizeObserver === 'undefined') return undefined;
+        const ro = new ResizeObserver(syncScrollEdges);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [options.length]);
+
+    const scrollStrip = (dir) => {
+        const el = rootRef.current;
+        if (!el) return;
+        const step = Math.max(180, Math.round(el.clientWidth * 0.75));
+        el.scrollBy({ left: dir * step, behavior: 'smooth' });
     };
     const selected = options.find((o) => o.value === value);
 
@@ -312,8 +330,18 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
                 </>
             )}
         </div>
-        <div className={`asset-strip-wrap ${atEnd ? 'is-end' : ''}`}>
-        <div className="asset-strip" ref={rootRef} onScroll={onScroll} role="group" aria-label={`${title || 'Asset'} options`}>
+        <div className={`asset-strip-wrap ${canLeft ? 'can-left' : ''} ${atEnd ? 'is-end' : ''}`}>
+        {canLeft && (
+            <button
+                type="button"
+                className="asset-strip-arrow asset-strip-arrow--left"
+                onClick={() => scrollStrip(-1)}
+                aria-label={`Scroll ${title || 'options'} left`}
+            >
+                ‹
+            </button>
+        )}
+        <div className="asset-strip" ref={rootRef} onScroll={syncScrollEdges} role="group" aria-label={`${title || 'Asset'} options`}>
             {options.map((option, index) => {
                 const query = new URLSearchParams({ tokenId, assetType: 'AFA' });
                 query.set(param, option.value);
@@ -347,6 +375,16 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
                 );
             })}
         </div>
+        {!atEnd && (
+            <button
+                type="button"
+                className="asset-strip-arrow asset-strip-arrow--right"
+                onClick={() => scrollStrip(1)}
+                aria-label={`Scroll ${title || 'options'} right`}
+            >
+                ›
+            </button>
+        )}
         </div>
         </div>
     );
