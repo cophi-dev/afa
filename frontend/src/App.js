@@ -389,7 +389,7 @@ function Hero({ mintedIds, onSubmitId, onOpenLook, onExplore, apefest = false, e
                 </button>
                 <p className="hero-secondary">
                     Not minted yet? Try it on anyway. Your Ape stays blurred until it's yours.{' '}
-                    <a href={MINT_URL} target="_blank" rel="noopener noreferrer" onClick={() => track('mint_cta_click')}>Mint to reveal</a> →
+                    <a className="hero-mint-link" href={MINT_URL} target="_blank" rel="noopener noreferrer" onClick={() => track('mint_cta_click')}>Mint to reveal →</a>
                 </p>
             </div>
         </section>
@@ -1588,15 +1588,15 @@ function App() {
 
 
 
-  // Phillipp: selecting an ID (autofill, gallery tile, hero input) brings the preview
-  // to the top of the viewport, below the sticky site bar. Reduced motion = instant jump.
+  // Phillipp: selecting an ID (autofill, gallery tile, hero input) brings the studio
+  // cleanly below the sticky site bar so both preview and quick actions stay unclipped.
   useEffect(() => {
     if (!tokenId) return;
     const raf = window.requestAnimationFrame(() => {
-      const target = document.querySelector('.studio-preview');
+      const target = document.querySelector('.studio--editing') || document.querySelector('.studio-preview');
       if (!target) return;
       const bar = document.querySelector('.site-bar');
-      const offset = (bar ? bar.getBoundingClientRect().height : 0) + 12;
+      const offset = (bar ? bar.getBoundingClientRect().height : 0) + 16;
       const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
@@ -2010,7 +2010,7 @@ function App() {
                 sortedIds={sortedMintGalleryIds}
                 mintPreviewUrls={mintPreviewUrls}
                 mintPreviewFailed={mintPreviewFailed}
-                collapsedLimit={tokenId ? 6 : 12}
+                collapsedLimit={tokenId ? 8 : 12}
                 apefestTileBase={apefestActive ? apiBaseCandidates[0] : null}
                 tokenId={tokenId}
                 onSelect={handleTokenSubmit}

@@ -5401,13 +5401,14 @@ button.gallery-item.is-selected .gallery-meta {
 .asset-thumb-img { position: relative; }
 .asset-thumb-img.is-loading {
   animation: none;
-  background: #121214;
+  background: #16161a;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 .asset-thumb-img.is-loading::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.07) 50%, transparent 80%);
+  background: linear-gradient(100deg, transparent 15%, rgba(255, 255, 255, 0.12) 50%, transparent 85%);
   transform: translateX(-100%);
   animation: afa-thumb-shimmer 1.3s ease-in-out infinite;
 }
@@ -5423,11 +5424,15 @@ button.gallery-item.is-selected .gallery-meta {
 @media (min-width: 980px) {
   /* overflow-x: hidden on body would make it the (non-scrolling) sticky container */
   html, body { overflow-x: clip; overflow-y: visible; }
-  .studio--editing { align-items: start; }
+  .studio--editing { align-items: start; padding-top: 20px; }
   .studio--editing .studio-preview {
     position: sticky;
-    top: 84px;
+    top: calc(var(--site-bar-h, 64px) + 20px);
     align-self: start;
+  }
+  .studio--editing .studio-controls {
+    padding-top: 0;
+    scroll-margin-top: calc(var(--site-bar-h, 64px) + 20px);
   }
 }
 
@@ -5468,11 +5473,42 @@ button.gallery-item.is-selected .gallery-meta {
 .asset-thumb.is-active:focus-visible .asset-thumb-img { outline-color: #f5c542; }
 .asset-strip { -webkit-mask-image: none !important; mask-image: none !important; margin-top: 0; }
 .asset-strip-wrap { position: relative; }
+.asset-strip-wrap::before,
 .asset-strip-wrap::after {
-  content: ''; position: absolute; top: 0; right: 0; bottom: 6px; width: 80px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(11,11,12,0), var(--bg, #0b0b0c) 75%); transition: opacity 0.2s;
+  content: ''; position: absolute; top: 0; bottom: 6px; width: 48px; pointer-events: none; z-index: 1;
+  transition: opacity 0.2s;
+}
+.asset-strip-wrap::before {
+  left: 0; opacity: 0;
+  background: linear-gradient(270deg, rgba(11,11,12,0), var(--bg, #0b0b0c) 78%);
+}
+.asset-strip-wrap.can-left::before { opacity: 1; }
+.asset-strip-wrap::after {
+  right: 0;
+  background: linear-gradient(90deg, rgba(11,11,12,0), var(--bg, #0b0b0c) 78%);
 }
 .asset-strip-wrap.is-end::after { opacity: 0; }
+.asset-strip-arrow {
+  display: none;
+  position: absolute; top: 28px; z-index: 2;
+  width: 28px; height: 28px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(11, 11, 12, 0.88); color: #fff;
+  font-size: 18px; line-height: 1; cursor: pointer;
+  align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.asset-strip-arrow--left { left: 4px; }
+.asset-strip-arrow--right { right: 4px; }
+.asset-strip-arrow:hover { background: rgba(28, 28, 32, 0.96); border-color: #f5c542; color: #f5c542; }
+.asset-strip-arrow:focus-visible { outline: 2px solid #f5c542; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .asset-strip-arrow { display: inline-flex; opacity: 0.72; }
+  .asset-strip-wrap:hover .asset-strip-arrow,
+  .asset-strip-wrap:focus-within .asset-strip-arrow { opacity: 1; }
+}
+.hero-mint-link { white-space: nowrap; }
 .asset-thumb-label {
   font-size: 12px !important; line-height: 1.25 !important; color: rgba(255,255,255,0.6) !important;
   white-space: normal !important; overflow: hidden; text-overflow: clip;
@@ -5586,7 +5622,7 @@ button.gallery-item.is-selected .gallery-meta {
   .App.has-token .studio--editing .studio-preview { position: static !important; background: transparent !important; }
 }
 .mini-bar {
-  position: fixed; left: 0; right: 0; top: var(--site-bar-h); z-index: 60;
+  position: fixed; left: 0; right: 0; top: var(--site-bar-h, 56px); z-index: 90;
   height: 72px; box-sizing: border-box; padding: 8px 16px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: rgba(11, 11, 12, 0.92);
