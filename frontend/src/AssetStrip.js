@@ -58,7 +58,7 @@ const cache = new Map();
 const pending = new Map();
 const queue = [];
 let active = 0;
-const MAX_ACTIVE = 3;
+const MAX_ACTIVE = 6;
 
 const finish = () => {
     active -= 1;
@@ -75,7 +75,7 @@ function pump() {
 }
 
 onBackgroundRelease(() => pump());
-const EAGER_IN_ROW = 6;
+const EAGER_IN_ROW = 4;
 
 // Consistent short names for tiles (full name stays in the tooltip/header).
 const SHORT_NAMES = {
