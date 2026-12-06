@@ -65,12 +65,14 @@ const finish = () => {
     pump(); // eslint-disable-line no-use-before-define
 };
 
+const CROP_ORDER = { outfit: 0, mouth: 1, hat: 2, eyes: 3, hand: 4, extra: 5 };
+
 function pump() {
     if (backgroundHeld()) return; // main preview first
     while (active < MAX_ACTIVE && queue.length) {
-        const job = queue.shift();
+        const entry = queue.shift();
         active += 1;
-        job().finally(finish);
+        entry.run().finally(finish);
     }
 }
 
@@ -181,11 +183,11 @@ const cropFor = (crop, value) => {
     return { zoom: 1 + (c.zoom - 1) * 0.5, origin: pullHalf(c.origin) };
 };
 
-const loadPreview = (key, fetcher, priority = false) => {
+const loadPreview = (key, fetcher, order = 999999) => {
     if (cache.has(key)) return Promise.resolve(cache.get(key));
     if (pending.has(key)) return pending.get(key);
     const promise = new Promise((resolve) => {
-        queue[priority ? 'unshift' : 'push'](async () => {
+        const run = async () => {
             try {
                 // The image server sometimes times out under load: retry twice with backoff.
                 let blob;
@@ -205,7 +207,9 @@ const loadPreview = (key, fetcher, priority = false) => {
             } finally {
                 pending.delete(key);
             }
-        });
+        };
+        queue.push({ order, run });
+        queue.sort((a, b) => a.order - b.order);
         pump();
     });
     pending.set(key, promise);
@@ -227,11 +231,12 @@ function AssetThumb({ option, index, active, disabled, onPick, fetchPreview, cac
             if (cancelled) return;
             if (result) setUrl(result); else setFailed(true);
         };
-        // Visible tiles enqueue in top-to-bottom DOM order (FIFO: Outfit -> Mouth -> Hat -> Eyes -> Hand -> Extra).
+        // Visible tiles enqueue strictly top-to-bottom, left-to-right (Outfit #0 -> #1 -> ... -> Mouth #0 -> ...).
         const observer = new IntersectionObserver((entries) => {
             if (!entries.some((e) => e.isIntersecting)) return;
             observer.disconnect();
-            loadPreview(cacheKey, fetchPreview, false).then(apply);
+            const order = (CROP_ORDER[crop] ?? 9) * 1000 + index;
+            loadPreview(cacheKey, fetchPreview, order).then(apply);
         }, { root: null, rootMargin: '200px 120px' });
         // The first tiles of a row (incl. the half-visible one at the strip edge, which the viewport
         // observer can't see through the strip's clipping) load as soon as the row itself is near view.
