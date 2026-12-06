@@ -1,0 +1,27 @@
+name: Repo hygiene
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  no-tracked-vercel-dir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail if .vercel/ is tracked in git
+        run: bash .github/scripts/check-no-tracked-vercel.sh
+
+  block-do-not-merge-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail on DO NOT MERGE / NICHT MERGEN titles without force-merge
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: bash .github/scripts/check-pr-title.sh
