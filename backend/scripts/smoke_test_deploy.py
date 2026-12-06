@@ -25,9 +25,10 @@ def main() -> int:
     base = args.base_url.rstrip('/')
 
     cases = [
-        ('background #0', f'{base}/api/get-background-color?tokenId=0'),
-        ('render #0', f'{base}/api/get-asset?tokenId=0&assetType=AFA'),
-        ('death bot fur #228', f'{base}/api/get-asset?tokenId=228&assetType=AFA'),
+        ('background #1', f'{base}/api/get-background-color?tokenId=1'),
+        ('render #1 webp', f'{base}/api/get-asset?tokenId=1&assetType=AFA&size=256'),
+        ('render #2388 png', f'{base}/api/get-asset?tokenId=2388&assetType=AFA'),
+        ('death bot preview #228', f'{base}/api/get-asset-preview?tokenId=228&assetType=AFA'),
     ]
 
     for label, url in cases:
