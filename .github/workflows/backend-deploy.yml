@@ -49,10 +49,15 @@ jobs:
           mkdir -p backend/traits
           gcloud storage rsync -r "gs://${TRAITS_BUCKET}/traits" backend/traits
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Verify traits against manifest
         working-directory: backend
         run: |
-          python3 -m venv /tmp/verify-venv
+          python -m venv /tmp/verify-venv
           /tmp/verify-venv/bin/pip install -q -r requirements.txt
           /tmp/verify-venv/bin/python scripts/verify_traits.py
 
