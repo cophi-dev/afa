@@ -10,6 +10,11 @@ import { assetLabel } from './utils/assetLabels';
 import { renderApefestLaunch, renderApefestTile } from './utils/apefestLaunch';
 import { drawApefestText, canvasToBlob, loadImage, loadApefestFonts, APEFEST_CRT, APEFEST_PAGE_SCAN, APEFEST_JUMP, buildApefestShareText, apefestUnmintedText } from './utils/apefest';
 import { parseTokenIdInput } from './utils/tokenId';
+import {
+    buildLookFingerprint,
+    fetchComposed2dBlob,
+    requestVinylToyTransform,
+} from './utils/vinylToyClient';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -699,6 +704,12 @@ function App() {
     const [shareNote, setShareNote] = useState('');
     const [shareNoteFading, setShareNoteFading] = useState(false);
     const [downloaded, setDownloaded] = useState(false);
+    const [vinylToyUrl, setVinylToyUrl] = useState('');
+    const [vinylToyLoading, setVinylToyLoading] = useState(false);
+    const [vinylView, setVinylView] = useState('2d');
+    const [vinylToyError, setVinylToyError] = useState('');
+    const vinylToyUrlRef = useRef('');
+    const vinylLookFingerprintRef = useRef('');
     // ApeFest look: minted apes only (unminted stay server-side blurred, no sharp pixels reach the browser).
     // ApeFest mode is ON by default for every visitor and stays on across ape/ID switches.
     // Turning it off is remembered in this browser (localStorage); ?mode=apefest always turns it on.
@@ -720,6 +731,32 @@ function App() {
     useEffect(() => { apefestRef.current = APEFEST_ENABLED && apefest; }, [apefest]);
     useEffect(() => { if (APEFEST_ENABLED) loadApefestFonts(); }, []);
     useEffect(() => { setDownloaded(false); }, [tokenId]);
+
+    const clearVinylPreview = useCallback(() => {
+        if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {
+            URL.revokeObjectURL(vinylToyUrlRef.current);
+        }
+        vinylToyUrlRef.current = '';
+        setVinylToyUrl('');
+        setVinylView('2d');
+        setVinylToyError('');
+        vinylLookFingerprintRef.current = '';
+    }, []);
+
+    useEffect(() => {
+        clearVinylPreview();
+    }, [tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset, clearVinylPreview]);
+
+    const vinylLookFingerprint = useMemo(() => buildLookFingerprint({
+        tokenId,
+        selectedAsset,
+        secondAsset,
+        thirdAsset,
+        mouthAsset,
+        hatAsset,
+        eyesAsset,
+        clubAsset,
+    }), [tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset]);
 
   useEffect(() => {
         if (thirdAsset === 'selfie') {
@@ -1499,17 +1536,80 @@ function App() {
         return () => document.body.classList.remove('apefest-body');
     }, [apefestActive]);
 
+    const previewActionsReady = Boolean(tokenId)
+        && String(currentImageUrl).startsWith('blob:')
+        && !showLoader
+        && (apefestActive || !previewOnly);
+
+    const handleGenerateVinylToy = async () => {
+        if (!tokenId || !previewActionsReady || vinylToyLoading) return;
+        track('vinyl_toy', 'generate');
+        setVinylToyError('');
+        setVinylToyLoading(true);
+        try {
+            let sourceBlob;
+            if (apefestActive && apefestSrcRef.current && apefestSrcRef.current.blob) {
+                sourceBlob = apefestSrcRef.current.blob;
+            } else if (apefestActive) {
+                sourceBlob = await fetchComposed2dBlob({
+                    tokenId,
+                    previewOnly,
+                    selectedAsset,
+                    secondAsset,
+                    thirdAsset,
+                    mouthAsset,
+                    hatAsset,
+                    eyesAsset,
+                    clubAsset,
+                    fetchFromAnyBase,
+                    pickerTilePathFn: pickerTilePath,
+                });
+            } else {
+                const response = await fetch(currentImageUrl);
+                if (!response.ok) throw new Error('Could not read the current preview image.');
+                sourceBlob = await response.blob();
+            }
+            const { blob } = await requestVinylToyTransform(sourceBlob);
+            if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {
+                URL.revokeObjectURL(vinylToyUrlRef.current);
+            }
+            const nextUrl = URL.createObjectURL(blob);
+            vinylToyUrlRef.current = nextUrl;
+            vinylLookFingerprintRef.current = vinylLookFingerprint;
+            setVinylToyUrl(nextUrl);
+            setVinylView('vinyl');
+        } catch (error) {
+            logError('3D Vinyl Toy generation failed', error);
+            let message = error && error.message
+                ? error.message
+                : '3D Vinyl Toy generation failed. Please try again.';
+            if (error && error.code === 'rate_limited' && error.retryAfterMinutes) {
+                message = `${message} (${error.retryAfterMinutes} min)`;
+            } else if (error && error.dailyLimitResetsAt) {
+                message = `${message} Next reset: ${error.dailyLimitResetsAt}.`;
+            }
+            setVinylToyError(message);
+        } finally {
+            setVinylToyLoading(false);
+        }
+    };
+
     const handleDownload = async () => {
         if ((previewOnly && !apefestActive) || !currentImageUrl.startsWith('blob:')) return;
-        track('download', 'square');
+        const usingVinyl = vinylView === 'vinyl' && vinylToyUrl;
+        track('download', usingVinyl ? 'vinyl' : 'square');
         const link = document.createElement('a');
-        let href = currentImageUrl;
-        if (apefestActive && apefestPngRef.current) {
+        let href = usingVinyl ? vinylToyUrl : currentImageUrl;
+        if (!usingVinyl && apefestActive && apefestPngRef.current) {
             href = URL.createObjectURL(await apefestPngRef.current());
             setTimeout(() => URL.revokeObjectURL(href), 4000);
         }
         link.href = href;
-        link.download = apefestActive ? `afa-${tokenId}-apefest.png` : `afa-${tokenId}.png`;
+        if (usingVinyl) {
+            link.download = `afa-${tokenId}-vinyl-toy.png`;
+        } else {
+            link.download = apefestActive ? `afa-${tokenId}-apefest.png` : `afa-${tokenId}.png`;
+        }
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -1695,6 +1795,11 @@ function App() {
     window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
   }, []);
 
+  const vinylToyStale = Boolean(vinylToyUrl) && vinylLookFingerprintRef.current !== vinylLookFingerprint;
+  const displayImageUrl = vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale
+    ? vinylToyUrl
+    : currentImageUrl;
+
   const appClassName = `App ${vegasButtonClicked ? 'vegas-glamour' : ''} ${tokenId ? 'has-token' : ''} ${apefestActive ? 'apefest-mode' : ''} ${previewOnly ? 'is-unminted' : ''}`;
 
   return (
@@ -1789,13 +1894,13 @@ function App() {
       <main className={`studio ${tokenId ? 'studio--editing' : 'studio--picking'}`}>
         <section className={`studio-preview ${tokenId ? 'has-token' : ''}`} aria-label="Preview">
           <div className="preview-card">
-            <div id="asset-display" className={`${fade || ''} ${showLoader ? 'is-loading' : ''}`}>
-              {currentImageUrl === OVERVIEW_PLACEHOLDER ? (
+            <div id="asset-display" className={`${fade || ''} ${showLoader || vinylToyLoading ? 'is-loading' : ''}`}>
+              {displayImageUrl === OVERVIEW_PLACEHOLDER ? (
                 <OverviewLoopVideo />
               ) : (
                 <img
-                  src={currentImageUrl}
-                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : `AFA #${tokenId} preview`) : 'Ape preview'}
+                  src={displayImageUrl}
+                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : (vinylView === 'vinyl' && vinylToyUrl ? `AFA #${tokenId} 3D vinyl toy` : `AFA #${tokenId} preview`)) : 'Ape preview'}
                   width="1200"
                   height="1200"
                   fetchPriority="high"
@@ -1805,12 +1910,12 @@ function App() {
                 // 390: the baked 13px note is ~5px on screen, so a readable page overlay sits on top (>=11px, 60%).
                 <span className="apefest-note-overlay" aria-hidden="true">NOT YET MINTED</span>
               )}
-              {showLoader && (
+              {(showLoader || vinylToyLoading) && (
                 <div className="loader" role="status" aria-live="polite">
                   <div className="loader-progress" aria-hidden="true">
                     <span />
                   </div>
-                  <span>{loaderMessage}</span>
+                  <span>{vinylToyLoading ? 'Sculpting your 3D vinyl toy…' : loaderMessage}</span>
                 </div>
               )}
             </div>
@@ -1847,11 +1952,41 @@ function App() {
             <div className="preview-actions">
               <button
                 type="button"
+                className="preview-vinyl-toy"
+                onClick={handleGenerateVinylToy}
+                disabled={!previewActionsReady || vinylToyLoading}
+              >
+                {vinylToyLoading ? 'Generating 3D…' : '3D Vinyl Toy'}
+              </button>
+              {vinylToyUrl && !vinylToyStale && (
+                <div className="preview-view-toggle" role="group" aria-label="Preview mode">
+                  <button
+                    type="button"
+                    className={vinylView === '2d' ? 'is-active' : ''}
+                    onClick={() => { setVinylView('2d'); track('vinyl_toy', 'view_2d'); }}
+                    disabled={vinylToyLoading}
+                  >
+                    2D
+                  </button>
+                  <button
+                    type="button"
+                    className={vinylView === 'vinyl' ? 'is-active' : ''}
+                    onClick={() => { setVinylView('vinyl'); track('vinyl_toy', 'view_vinyl'); }}
+                    disabled={vinylToyLoading}
+                  >
+                    3D Vinyl
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
                 className="preview-download"
                 onClick={handleDownload}
-                disabled={!String(currentImageUrl).startsWith('blob:')}
+                disabled={!previewActionsReady || vinylToyLoading}
               >
-                {apefestActive ? 'Download 1:1' : 'Download PNG'}
+                {vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale
+                  ? 'Download 3D Vinyl'
+                  : (apefestActive ? 'Download 1:1' : 'Download PNG')}
               </button>
               {apefestActive && (
                 <button
@@ -1894,6 +2029,9 @@ function App() {
                 </p>
               )}
               </div>
+              {vinylToyError && (
+                <p className="vinyl-toy-error" role="alert">{vinylToyError}</p>
+              )}
             </div>
             ))}
 

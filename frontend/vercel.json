@@ -36,6 +36,9 @@
     "api/og-look.js": {
       "maxDuration": 20,
       "includeFiles": "{public/logo-mark.png,lib/fonts/Inter-SemiBold.ttf}"
+    },
+    "api/vinyl-toy.js": {
+      "maxDuration": 60
     }
   }
 }
