@@ -13,6 +13,8 @@ const {
   resetVinylToyStateForTests,
   PROMPT_VERSION,
   DEFAULT_RATE_BURST,
+  DEFAULT_IP_DAILY_MAX,
+  readRateLimitConfig,
 } = require('../../lib/vinylToy');
 
 const TEN_MIN_MS = 10 * 60 * 1000;
@@ -30,15 +32,30 @@ describe('vinylToy lib', () => {
     jest.useRealTimers();
   });
 
-  it('builds an ultra-polished flagship vinyl prompt without 2D outlines (v3)', () => {
-    expect(PROMPT_VERSION).toBe('v3');
+  it('builds a razor-sharp flagship vinyl prompt without 2D outlines (v4)', () => {
+    expect(PROMPT_VERSION).toBe('v4');
     const prompt = buildVinylToyPrompt();
-    expect(prompt.toLowerCase()).toContain('vinyl');
-    expect(prompt.toLowerCase()).toMatch(/outline|ink|linework/);
-    expect(prompt.toLowerCase()).toContain('watermark');
-    expect(prompt.toLowerCase()).toMatch(/cyclorama|rim light/);
-    expect(prompt.toLowerCase()).toMatch(/editor|custom|trait/);
-    expect(prompt.toLowerCase()).toMatch(/superplastic|mighty jaxx|kaws/);
+    const lower = prompt.toLowerCase();
+    expect(lower).toContain('vinyl');
+    expect(lower).toMatch(/outline|ink|linework/);
+    expect(lower).toContain('watermark');
+    expect(lower).toMatch(/cyclorama|rim light/);
+    expect(lower).toMatch(/editor|custom|trait/);
+    expect(lower).toMatch(/superplastic|mighty jaxx|kaws/);
+    expect(lower).toMatch(/f\/11|deep focus/);
+    expect(lower).toMatch(/zero blur.*zero shallow depth of field/);
+    expect(lower).not.toMatch(/soft bevel|ultra-smooth|gentle ambient occlusion/);
+    expect(lower).toMatch(/injection-molded|rotocast/);
+    expect(lower).toMatch(/prop|overlay|print/);
+    expect(lower).toMatch(/mushy|melty|doughy|clay-like|plasticine/);
+  });
+
+  it('defaults IP daily cap to 7 generations (override via VINYL_IP_DAILY_MAX)', () => {
+    expect(DEFAULT_IP_DAILY_MAX).toBe(7);
+    const defaults = readRateLimitConfig({});
+    expect(defaults.ipDailyMax).toBe(7);
+    const overridden = readRateLimitConfig({ VINYL_IP_DAILY_MAX: '12' });
+    expect(overridden.ipDailyMax).toBe(12);
   });
 
   it('requests 2K square output for gemini-3-pro-image models', () => {

@@ -1,3 +1,34 @@
+/** Re-encode raster blobs as lossless full-resolution PNG for Gemini input. */
+export async function ensurePngSourceBlob(imageBlob) {
+  const type = imageBlob && imageBlob.type ? imageBlob.type : '';
+  if (type === 'image/png') {
+    return imageBlob;
+  }
+  const objectUrl = URL.createObjectURL(imageBlob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('image_decode_failed'));
+      el.src = objectUrl;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas_unavailable');
+    ctx.drawImage(img, 0, 0);
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((out) => {
+        if (!out) reject(new Error('png_export_failed'));
+        else resolve(out);
+      }, 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -83,10 +114,9 @@ export function formatVinylToyClientError(data = {}) {
 }
 
 export async function requestVinylToyTransform(imageBlob) {
-  const base64 = await blobToBase64(imageBlob);
-  const mimeType = imageBlob.type && imageBlob.type.startsWith('image/')
-    ? imageBlob.type
-    : 'image/png';
+  const pngBlob = await ensurePngSourceBlob(imageBlob);
+  const base64 = await blobToBase64(pngBlob);
+  const mimeType = 'image/png';
 
   const response = await fetch('/api/vinyl-toy', {
     method: 'POST',

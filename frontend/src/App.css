@@ -5833,8 +5833,16 @@ label { font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .hero--try .hero-ape.is-front { animation: none; } }
 
 /* PR #21: share hint under the Share button (Design spec) */
-.preview-actions { align-items: start; }
-.share-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-start; }
+.preview-actions { align-items: center; }
+.share-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+}
 .share-hint {
   display: flex; align-items: center; gap: 6px;
   margin: 8px 0 0; padding: 0; background: none;
@@ -6173,3 +6181,104 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
 .App.apefest-mode .asset-thumb.is-fest .asset-thumb-img { background: #0b0b0c; }
 .App.apefest-mode .asset-thumb.is-fest .asset-thumb-img img.has-fest { visibility: hidden; }
 .App.apefest-mode .asset-thumb.is-fest .asset-thumb-img img.asset-thumb-fest { display: block; position: absolute; inset: 0; width: 100%; height: 100%; filter: none; }
+
+/* Mobile editor action bar: 3D Vinyl Toy row + download/share (no overflow) */
+@media (max-width: 768px) {
+  .preview-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+    justify-items: stretch;
+    width: 100%;
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow-x: clip;
+    box-sizing: border-box;
+  }
+
+  .preview-vinyl-toy,
+  .preview-view-toggle,
+  .share-wrap,
+  .vinyl-toy-error,
+  .preview-actions > .preview-mint-link {
+    grid-column: 1 / -1;
+  }
+
+  .preview-vinyl-toy {
+    flex: unset;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 0.86rem;
+    box-sizing: border-box;
+  }
+
+  .preview-view-toggle {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .preview-view-toggle button {
+    flex: 1 1 50%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 0.82rem;
+  }
+
+  .preview-download,
+  .preview-share,
+  .preview-mint {
+    flex: unset;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 10px;
+    font-size: 0.82rem;
+    box-sizing: border-box;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .share-wrap {
+    flex: unset;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .share-wrap .preview-share,
+  .share-wrap .preview-share--x {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .share-hint {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .App.apefest-mode .preview-actions > .preview-mint-link {
+    order: unset;
+    flex: unset;
+    align-self: stretch;
+    justify-self: center;
+    margin-top: 0;
+    text-align: center;
+  }
+}
+
+@media (max-width: 390px) {
+  .preview-vinyl-toy,
+  .preview-view-toggle button,
+  .preview-download,
+  .preview-share {
+    font-size: 0.78rem;
+    padding-inline: 8px;
+  }
+}
