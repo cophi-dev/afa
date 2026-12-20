@@ -1,9 +1,9 @@
 const crypto = require('crypto');
 
 /** Bump when the transformation prompt changes (cache invalidation). */
-const PROMPT_VERSION = 'v1';
+const PROMPT_VERSION = 'v2';
 
-const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image';
+const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-3-pro-image-preview';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -175,14 +175,13 @@ function tryConsumeGenerationSlot(ip, options = {}) {
 
 function buildVinylToyPrompt() {
   return [
-    'Transform the attached reference image into a single hero product photograph of a limited-edition collector designer vinyl art toy bust portrait.',
-    'Style reference: museum-grade Superplastic, Kidrobot, Pop Mart vinyl designer toys.',
-    'Camera: dead-on front-facing eye-level, 85mm studio macro product photography, centered subject, shallow depth of field.',
-    'Faithfulness: 100% faithful to every trait, accessory, color, silhouette, expression, and solid background color of the reference 2D ape. Do not invent, remove, or rename traits.',
-    'Materials: matte-satin soft-touch vinyl skin with chunky sculpted fur tufts and grooves; crisp painted color boundaries on the figure.',
-    'Accents: glossy lacquered resin on lenses, metal, gold, teeth, and similar highlights.',
-    'Lighting: softbox studio key light plus clean rim light separating the figure from the background.',
-    'Output: one photoreal vinyl art toy figure only. No text, labels, watermarks, logos, hands, pedestals, or extra props.',
+    'You are converting a flat 2D illustrated character portrait into a photograph of a REAL, PHYSICAL, limited-edition collector designer vinyl art toy bust — not a retouched 2D drawing.',
+    'Style target: museum-grade Superplastic / Kidrobot / Pop Mart injected-molded vinyl figure, macro product shot on seamless studio paper.',
+    'CRITICAL — remove all 2D art artifacts from the ENTIRE character (not only accessories): eliminate every black ink outline, comic linework, hand-drawn stroke, cel-shading band, flat gradient fill, and illustration-style edge. Rebuild head, ears, brow ridge, snout, nose, lips, teeth, jaw, neck, shoulders, collar, clothing, fur, and skin entirely as thick sculpted 3D molded vinyl geometry with soft rounded bevels; edges must come only from real 3D volume, paint masks, and lighting — never from drawn outlines.',
+    'Faithfulness: keep 100% trait fidelity — same accessories, patterns, colors, expression, proportions, silhouette, and exact solid background hue as the reference. Do not invent, remove, or rename traits. Dead-on front-facing eye-level symmetry.',
+    'Materials: matte-satin soft-touch vinyl skin with subtle grain; chunky sculpted fur tufts and grooves; crisp toy paint boundaries; glossy lacquered resin on sunglasses lenses, gold/metal, jewels, and teeth.',
+    'Lighting: real studio macro photography (85mm lens look) — softbox key light, subtle rim light, gentle ambient occlusion shadows in mouth creases, under hat brim, and collar folds; shallow depth of field.',
+    'Output: single centered bust/waist-up vinyl toy product photo only. No text, labels, watermarks, logos, pedestals, hands holding the figure, or extra props.',
   ].join(' ');
 }
 
@@ -266,6 +265,19 @@ function extractGeminiImage(responseJson) {
   return { error: 'gemini_no_image' };
 }
 
+function buildGeminiGenerationConfig(model) {
+  const generationConfig = {
+    responseModalities: ['TEXT', 'IMAGE'],
+  };
+  if (String(model).includes('gemini-3-pro-image')) {
+    generationConfig.imageConfig = {
+      aspectRatio: '1:1',
+      imageSize: '2K',
+    };
+  }
+  return generationConfig;
+}
+
 async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, imageBase64, signal }) {
   const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const payload = {
@@ -275,9 +287,7 @@ async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, image
         { inline_data: { mime_type: mimeType, data: imageBase64 } },
       ],
     }],
-    generationConfig: {
-      responseModalities: ['TEXT', 'IMAGE'],
-    },
+    generationConfig: buildGeminiGenerationConfig(model),
   };
 
   const response = await fetch(url, {
@@ -337,6 +347,7 @@ module.exports = {
   writeCachedResult,
   parseImagePayload,
   extractGeminiImage,
+  buildGeminiGenerationConfig,
   callGeminiImageTransform,
   resetVinylToyStateForTests,
 };

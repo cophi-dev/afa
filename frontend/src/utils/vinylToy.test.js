@@ -30,10 +30,21 @@ describe('vinylToy lib', () => {
     jest.useRealTimers();
   });
 
-  it('builds a collector vinyl toy prompt', () => {
+  it('builds a full-body vinyl toy prompt without 2D outlines (v2)', () => {
+    expect(PROMPT_VERSION).toBe('v2');
     const prompt = buildVinylToyPrompt();
     expect(prompt.toLowerCase()).toContain('vinyl');
+    expect(prompt.toLowerCase()).toMatch(/outline|ink|linework/);
     expect(prompt.toLowerCase()).toContain('watermark');
+    expect(prompt.toLowerCase()).toContain('entire character');
+  });
+
+  it('requests 2K square output for gemini-3-pro-image models', () => {
+    const { buildGeminiGenerationConfig } = require('../../lib/vinylToy');
+    const pro = buildGeminiGenerationConfig('gemini-3-pro-image-preview');
+    expect(pro.imageConfig).toEqual({ aspectRatio: '1:1', imageSize: '2K' });
+    const flash = buildGeminiGenerationConfig('gemini-2.5-flash-image');
+    expect(flash.imageConfig).toBeUndefined();
   });
 
   it('parses valid base64 image payloads', () => {
