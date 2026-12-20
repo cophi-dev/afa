@@ -6246,14 +6246,6 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
     grid-column: 1 / -1;
   }
 
-  .App.apefest-mode .preview-actions > .preview-download:not(.preview-download--wide) {
-    grid-column: 1;
-  }
-
-  .App.apefest-mode .preview-actions > .preview-download--wide {
-    grid-column: 2;
-  }
-
   .share-wrap {
     flex: unset;
     width: 100%;
@@ -6309,5 +6301,14 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
     left: auto;
     right: 0;
     transform: none;
+  }
+
+  /* Primary download rows align with vinyl / toggle / share (desktop flex unchanged) */
+  .preview-actions > .preview-download {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 100%;
+    justify-self: stretch;
+    flex: none;
   }
 }
