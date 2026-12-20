@@ -1547,27 +1547,26 @@ function App() {
         setVinylToyError('');
         setVinylToyLoading(true);
         try {
-            let sourceBlob;
-            if (apefestActive && apefestSrcRef.current && apefestSrcRef.current.blob) {
-                sourceBlob = apefestSrcRef.current.blob;
-            } else if (apefestActive) {
-                sourceBlob = await fetchComposed2dBlob({
+            const composedBlob = await fetchComposed2dBlob({
+                tokenId,
+                previewOnly,
+                selectedAsset,
+                secondAsset,
+                thirdAsset,
+                mouthAsset,
+                hatAsset,
+                eyesAsset,
+                clubAsset,
+                fetchFromAnyBase,
+                pickerTilePathFn: pickerTilePath,
+            });
+            let sourceBlob = composedBlob;
+            if (apefestActive) {
+                const square = await renderApefestLaunch(composedBlob, 'square', {
+                    unminted: previewOnly,
                     tokenId,
-                    previewOnly,
-                    selectedAsset,
-                    secondAsset,
-                    thirdAsset,
-                    mouthAsset,
-                    hatAsset,
-                    eyesAsset,
-                    clubAsset,
-                    fetchFromAnyBase,
-                    pickerTilePathFn: pickerTilePath,
                 });
-            } else {
-                const response = await fetch(currentImageUrl);
-                if (!response.ok) throw new Error('Could not read the current preview image.');
-                sourceBlob = await response.blob();
+                sourceBlob = await canvasToBlob(square);
             }
             const { blob } = await requestVinylToyTransform(sourceBlob);
             if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {

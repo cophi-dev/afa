@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
 /** Bump when the transformation prompt changes (cache invalidation). */
-const PROMPT_VERSION = 'v3';
+const PROMPT_VERSION = 'v4';
 
 const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-3-pro-image-preview';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -10,7 +10,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const DEFAULT_RATE_BURST = 3;
 const DEFAULT_REFILL_MINUTES = 10;
-const DEFAULT_IP_DAILY_MAX = 12;
+const DEFAULT_IP_DAILY_MAX = 7;
 const DEFAULT_GLOBAL_DAILY_MAX = 100;
 
 /** @type {Map<string, { tokens: number, lastRefillAt: number, dailyCount: number, dailyDate: string }>} */
@@ -175,14 +175,16 @@ function tryConsumeGenerationSlot(ip, options = {}) {
 
 function buildVinylToyPrompt() {
   return [
-    'Convert the attached flat 2D illustrated character portrait into a flagship, ultra-polished photograph of a REAL limited-edition luxury designer vinyl art toy bust — never a retouched 2D illustration.',
-    'Style target: highest-end Superplastic / Mighty Jaxx / KAWS / Pop Mart collector figure, Apple-grade macro product photography, dead-on front-facing eye-level symmetry, 85mm studio macro framing, centered bust/waist-up.',
-    'CRITICAL — ZERO 2D art on the ENTIRE sculpt (face, ears, snout, teeth, neck, clothing, every layer): no black ink outlines, comic linework, hand-drawn strokes, cel bands, or flat illustration shading. Rebuild every anatomical and costume element as pristine thick molded vinyl geometry with refined soft bevels; edges come only from sculpted volume, paint masks, and light.',
-    'Trait fidelity (1:1): preserve every trait exactly as composed in the input — all activated editor layers, custom outfits, hats, eyewear, hands, mouth, eyes, patterns, small accessories, colors, expression, proportions, silhouette, and the exact background color. Do not drop, blur, simplify, invent, remove, or rename any detail.',
-    'Flagship hero studio lighting: crisp overhead commercial softbox key light; clean dual rim lights tracing the full silhouette (ears, hat brim, shoulders) with sculptural sheen; gentle ambient occlusion in crevices (mouth, collar, fabric folds); shallow depth of field. Background: smooth subtle studio cyclorama gradient in the same hue family as the reference — never a flat solid fill.',
-    'Ultra-clean designer craftsmanship: museum-grade satin-matte molded vinyl skin, ultra-smooth surfaces, chunky sculpted fur tufts, zero rough or muddy imperfections, crisp paint boundaries between color blocks.',
+    'Convert the attached flat 2D illustrated character portrait into a flagship, museum-grade photograph of a REAL limited-edition luxury designer vinyl art toy bust — never a retouched 2D illustration.',
+    'Style target: highest-end Superplastic / Mighty Jaxx / KAWS / Pop Mart collector figure; commercial studio macro product photography at dead-on front-facing eye-level symmetry; 85mm lens; centered bust/waist-up.',
+    'CRITICAL — ZERO 2D art on the ENTIRE sculpt (face, ears, snout, teeth, neck, clothing, every layer): no black ink outlines, comic linework, hand-drawn strokes, cel bands, or flat illustration shading. Rebuild every anatomical and costume element as precision injection-molded / rotocast vinyl geometry with crisp firm edges, sharp creases, and tight paint-mask boundaries — never soft, mushy, melty, doughy, clay-like, or plasticine.',
+    'Trait fidelity (1:1): preserve every trait exactly as composed in the input — all activated editor layers, custom outfits, hats, eyewear, hands, mouth, eyes, patterns, floating comic props, overlay effects, printed clothing graphics, small accessories, colors, expression, proportions, silhouette, and the exact background hue. Do not drop, blur, simplify, invent, remove, or rename any detail.',
+    'Tack-sharp deep focus: commercial studio macro at f/11 with ZERO blur and ZERO shallow depth of field; edge-to-edge critical sharpness from ear tips and hat brim through hoodie prints, teeth, snout wrinkles, and every foreground prop — nothing soft or out of focus.',
+    'Flagship multi-point studio lighting: crisp overhead commercial softbox key; clean dual rim lights tracing the full silhouette (ears, hat brim, shoulders) with sculptural sheen; defined contact shadows and readable occlusion in crevices (mouth, collar, fabric folds) without muddy softness. Background: smooth subtle studio cyclorama gradient in the same hue family as the reference — never a flat solid fill.',
+    'Precision collector vinyl craftsmanship: satin-matte molded vinyl with subtle tactile micro-grain; defined sculpted fur tufts; crisp paint boundaries between color blocks; zero rough or muddy imperfections.',
+    'Clean prop, overlay, and print separation: any foreground props, floating objects, comic slap/action effects, swirl trails, or graphic prints on clothing must render as razor-sharp, structurally separate elements — crisp solid molded props with clean shadow separation (never fusing or melting into cheeks or skin); silkscreened/printed hoodie and shirt graphics stay sharp and legible on fabric folds.',
     'High-contrast luxury materials: mirror-gloss lacquered resin on eyewear lenses with crisp specular studio reflections (never flat dark plastic); porcelain-gloss enamel teeth preserving crisp fangs and mouth detail; rich electroplated/anodized sheen on gold, chrome, crowns, chains, studs, jewels; thick molded vinyl/fabric folds with crisp painted seams on jackets, collars, hats, and accessories.',
-    'Output: one hero product photo of the vinyl toy only. No text, labels, watermarks, logos, pedestals, hands, or extra props.',
+    'Output: one hero product photo of the vinyl toy only. No camera UI, watermarks, or typography overlays added to the scene.',
   ].join(' ');
 }
 
