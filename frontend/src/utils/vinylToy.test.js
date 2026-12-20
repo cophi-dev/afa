@@ -1,19 +1,33 @@
 import {
   buildLookFingerprint,
+  formatVinylToyClientError,
 } from './vinylToyClient';
 
 const {
   buildVinylToyPrompt,
   cacheKeyForImage,
   parseImagePayload,
-  checkRateLimit,
+  tryConsumeGenerationSlot,
+  readCachedResult,
+  writeCachedResult,
   resetVinylToyStateForTests,
   PROMPT_VERSION,
+  DEFAULT_RATE_BURST,
 } = require('../../lib/vinylToy');
+
+const TEN_MIN_MS = 10 * 60 * 1000;
+const BASE = Date.parse('2026-01-01T12:00:00.000Z');
+const testConfig = {
+  burst: 3,
+  refillMs: TEN_MIN_MS,
+  ipDailyMax: 12,
+  globalDailyMax: 100,
+};
 
 describe('vinylToy lib', () => {
   afterEach(() => {
     resetVinylToyStateForTests();
+    jest.useRealTimers();
   });
 
   it('builds a collector vinyl toy prompt', () => {
@@ -44,14 +58,61 @@ describe('vinylToy lib', () => {
     expect(cacheKeyForImage(a)).toContain(PROMPT_VERSION);
   });
 
-  it('rate limits repeated requests', () => {
-    const ip = 'test-ip';
-    for (let i = 0; i < 12; i += 1) {
-      expect(checkRateLimit(ip).allowed).toBe(true);
+  it('allows three back-to-back generations then blocks the fourth', () => {
+    const ip = 'burst-ip';
+    for (let i = 0; i < DEFAULT_RATE_BURST; i += 1) {
+      const ok = tryConsumeGenerationSlot(ip, { nowMs: BASE, config: testConfig });
+      expect(ok.allowed).toBe(true);
     }
-    const blocked = checkRateLimit(ip);
+    const blocked = tryConsumeGenerationSlot(ip, { nowMs: BASE, config: testConfig });
     expect(blocked.allowed).toBe(false);
+    expect(blocked.reason).toBe('bucket_empty');
     expect(blocked.retryAfterSec).toBeGreaterThan(0);
+  });
+
+  it('refills one slot after ten minutes', () => {
+    const ip = 'refill-ip';
+    for (let i = 0; i < 3; i += 1) {
+      expect(tryConsumeGenerationSlot(ip, { nowMs: BASE, config: testConfig }).allowed).toBe(true);
+    }
+    expect(tryConsumeGenerationSlot(ip, { nowMs: BASE, config: testConfig }).allowed).toBe(false);
+    const afterRefill = tryConsumeGenerationSlot(ip, { nowMs: BASE + TEN_MIN_MS, config: testConfig });
+    expect(afterRefill.allowed).toBe(true);
+  });
+
+  it('does not consume quota when serving a cached result (handler ordering)', () => {
+    const ip = 'cache-ip';
+    const buffer = Buffer.from('cache-me');
+    const key = cacheKeyForImage(buffer);
+    writeCachedResult(key, 'image/png', 'cached-data');
+
+    const simulate = (cached) => {
+      if (cached && readCachedResult(key)) {
+        return { status: 200, charged: false };
+      }
+      const quota = tryConsumeGenerationSlot(ip, { nowMs: BASE, config: testConfig });
+      if (!quota.allowed) return { status: 429, charged: false };
+      return { status: 200, charged: true };
+    };
+
+    for (let i = 0; i < 3; i += 1) {
+      const res = simulate(false);
+      expect(res.status).toBe(200);
+      expect(res.charged).toBe(true);
+    }
+    expect(simulate(false).status).toBe(429);
+    expect(simulate(true)).toEqual({ status: 200, charged: false });
+  });
+
+  it('blocks when the global daily cap is reached', () => {
+    const tight = { ...testConfig, globalDailyMax: 2, ipDailyMax: 50 };
+    expect(tryConsumeGenerationSlot('ip-a', { nowMs: BASE, config: tight }).allowed).toBe(true);
+    expect(tryConsumeGenerationSlot('ip-b', { nowMs: BASE, config: tight }).allowed).toBe(true);
+    const blocked = tryConsumeGenerationSlot('ip-c', { nowMs: BASE, config: tight });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.reason).toBe('global_daily_limit');
+    expect(blocked.retryAfterSec).toBeGreaterThan(0);
+    expect(blocked.dailyLimitResetsAt).toBeTruthy();
   });
 });
 
@@ -79,5 +140,16 @@ describe('vinylToyClient', () => {
       eyesAsset: 'shades',
       clubAsset: 'fireworks',
     }));
+  });
+
+  it('formats rate-limit errors for the UI', () => {
+    expect(formatVinylToyClientError({
+      message: 'Server says wait',
+      retryAfterMinutes: 10,
+    })).toBe('Server says wait');
+    expect(formatVinylToyClientError({
+      retryAfterMinutes: 10,
+      reason: 'bucket_empty',
+    })).toContain('10');
   });
 });

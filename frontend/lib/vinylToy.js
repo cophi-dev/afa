@@ -7,15 +7,171 @@ const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 12;
 
-/** @type {Map<string, { count: number, resetAt: number }>} */
-const rateLimitBuckets = new Map();
+const DEFAULT_RATE_BURST = 3;
+const DEFAULT_REFILL_MINUTES = 10;
+const DEFAULT_IP_DAILY_MAX = 12;
+const DEFAULT_GLOBAL_DAILY_MAX = 100;
+
+/** @type {Map<string, { tokens: number, lastRefillAt: number, dailyCount: number, dailyDate: string }>} */
+const ipBuckets = new Map();
+
+/** @type {{ dailyCount: number, dailyDate: string }} */
+const globalQuota = { dailyCount: 0, dailyDate: '' };
 
 /** @type {Map<string, { mimeType: string, imageBase64: string, createdAt: number }>} */
 const resultCache = new Map();
 const CACHE_MAX_ENTRIES = 64;
+
+function readRateLimitConfig(env = process.env) {
+  const burst = Number.parseInt(env.VINYL_RATE_BURST || String(DEFAULT_RATE_BURST), 10);
+  const refillMinutes = Number.parseInt(env.VINYL_REFILL_MINUTES || String(DEFAULT_REFILL_MINUTES), 10);
+  const ipDailyMax = Number.parseInt(env.VINYL_IP_DAILY_MAX || String(DEFAULT_IP_DAILY_MAX), 10);
+  const globalDailyMax = Number.parseInt(env.VINYL_GLOBAL_DAILY_MAX || String(DEFAULT_GLOBAL_DAILY_MAX), 10);
+  return {
+    burst: Number.isFinite(burst) && burst > 0 ? burst : DEFAULT_RATE_BURST,
+    refillMs: (Number.isFinite(refillMinutes) && refillMinutes > 0 ? refillMinutes : DEFAULT_REFILL_MINUTES) * 60 * 1000,
+    ipDailyMax: Number.isFinite(ipDailyMax) && ipDailyMax > 0 ? ipDailyMax : DEFAULT_IP_DAILY_MAX,
+    globalDailyMax: Number.isFinite(globalDailyMax) && globalDailyMax > 0 ? globalDailyMax : DEFAULT_GLOBAL_DAILY_MAX,
+  };
+}
+
+function utcDateKey(nowMs) {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+function nextUtcMidnightIso(nowMs) {
+  const d = new Date(nowMs);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0, 0, 0)).toISOString();
+}
+
+function secondsUntilUtcMidnight(nowMs) {
+  const next = Date.parse(nextUtcMidnightIso(nowMs));
+  return Math.max(1, Math.ceil((next - nowMs) / 1000));
+}
+
+function resetDailyCountersIfNeeded(state, utcDay) {
+  if (state.dailyDate !== utcDay) {
+    state.dailyDate = utcDay;
+    state.dailyCount = 0;
+  }
+}
+
+function createIpBucket(config, nowMs) {
+  return {
+    tokens: config.burst,
+    lastRefillAt: nowMs,
+    dailyCount: 0,
+    dailyDate: utcDateKey(nowMs),
+  };
+}
+
+function refillIpTokens(bucket, config, nowMs) {
+  const elapsed = Math.max(0, nowMs - bucket.lastRefillAt);
+  if (elapsed > 0) {
+    bucket.tokens = Math.min(config.burst, bucket.tokens + (elapsed / config.refillMs));
+    bucket.lastRefillAt = nowMs;
+  }
+}
+
+function minutesUntilNextToken(bucket, config) {
+  if (bucket.tokens >= 1) return 0;
+  const deficit = 1 - bucket.tokens;
+  return Math.max(1, Math.ceil((deficit * config.refillMs) / (60 * 1000)));
+}
+
+function buildRateLimitDenial({ reason, retryAfterSec, retryAfterMinutes, message, dailyLimitResetsAt }) {
+  return {
+    allowed: false,
+    reason,
+    retryAfterSec,
+    retryAfterMinutes,
+    message,
+    dailyLimitResetsAt,
+  };
+}
+
+function formatRateLimitMessage(denial) {
+  if (!denial || denial.allowed) return '';
+  if (denial.reason === 'global_daily_limit') {
+    return denial.message
+      || `Today's studio generation cap is reached. Try again after midnight UTC (${denial.dailyLimitResetsAt || 'next UTC day'}).`;
+  }
+  if (denial.reason === 'ip_daily_limit') {
+    return denial.message
+      || `Daily limit reached for your network. Resets at midnight UTC (${denial.dailyLimitResetsAt || 'next UTC day'}).`;
+  }
+  const mins = denial.retryAfterMinutes || Math.max(1, Math.ceil((denial.retryAfterSec || 60) / 60));
+  return denial.message
+    || `You've used your quick generations. Next slot unlocks in about ${mins} minute${mins === 1 ? '' : 's'}.`;
+}
+
+/**
+ * Consumes one paid generation slot (call only for uncached Gemini requests).
+ */
+function tryConsumeGenerationSlot(ip, options = {}) {
+  const nowMs = options.nowMs != null ? options.nowMs : Date.now();
+  const config = options.config || readRateLimitConfig(options.env);
+  const utcDay = utcDateKey(nowMs);
+  const dailyLimitResetsAt = nextUtcMidnightIso(nowMs);
+
+  resetDailyCountersIfNeeded(globalQuota, utcDay);
+  if (globalQuota.dailyCount >= config.globalDailyMax) {
+    const retryAfterSec = secondsUntilUtcMidnight(nowMs);
+    return buildRateLimitDenial({
+      reason: 'global_daily_limit',
+      retryAfterSec,
+      retryAfterMinutes: Math.ceil(retryAfterSec / 60),
+      dailyLimitResetsAt,
+      message: `Today's global 3D Vinyl generation cap (${config.globalDailyMax}/day) is reached. Try again after midnight UTC.`,
+    });
+  }
+
+  const key = ip || 'unknown';
+  let bucket = ipBuckets.get(key);
+  if (!bucket) {
+    bucket = createIpBucket(config, nowMs);
+    ipBuckets.set(key, bucket);
+  }
+  resetDailyCountersIfNeeded(bucket, utcDay);
+
+  if (bucket.dailyCount >= config.ipDailyMax) {
+    const retryAfterSec = secondsUntilUtcMidnight(nowMs);
+    return buildRateLimitDenial({
+      reason: 'ip_daily_limit',
+      retryAfterSec,
+      retryAfterMinutes: Math.ceil(retryAfterSec / 60),
+      dailyLimitResetsAt,
+      message: `Daily limit for your network (${config.ipDailyMax}/day) is reached. Resets at midnight UTC.`,
+    });
+  }
+
+  refillIpTokens(bucket, config, nowMs);
+
+  if (bucket.tokens < 1) {
+    const deficit = 1 - bucket.tokens;
+    const retryAfterSec = Math.max(1, Math.ceil((deficit * config.refillMs) / 1000));
+    const retryAfterMinutes = minutesUntilNextToken(bucket, config);
+    return buildRateLimitDenial({
+      reason: 'bucket_empty',
+      retryAfterSec,
+      retryAfterMinutes,
+      message: `You've used your ${config.burst} quick generations. Next slot unlocks in about ${retryAfterMinutes} minute${retryAfterMinutes === 1 ? '' : 's'}.`,
+    });
+  }
+
+  bucket.tokens -= 1;
+  bucket.dailyCount += 1;
+  globalQuota.dailyCount += 1;
+  ipBuckets.set(key, bucket);
+  return {
+    allowed: true,
+    reason: null,
+    tokensRemaining: Math.floor(bucket.tokens),
+    ipDailyRemaining: config.ipDailyMax - bucket.dailyCount,
+    globalDailyRemaining: config.globalDailyMax - globalQuota.dailyCount,
+  };
+}
 
 function buildVinylToyPrompt() {
   return [
@@ -48,22 +204,6 @@ function getClientIp(req) {
   }
   const socket = req.socket || req.connection;
   return (socket && socket.remoteAddress) || 'unknown';
-}
-
-function checkRateLimit(ip) {
-  const now = Date.now();
-  const key = ip || 'unknown';
-  let bucket = rateLimitBuckets.get(key);
-  if (!bucket || now >= bucket.resetAt) {
-    bucket = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
-    rateLimitBuckets.set(key, bucket);
-  }
-  if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
-    const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
-    return { allowed: false, retryAfterSec };
-  }
-  bucket.count += 1;
-  return { allowed: true, retryAfterSec: 0 };
 }
 
 function readCachedResult(key) {
@@ -172,19 +312,27 @@ async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, image
 }
 
 function resetVinylToyStateForTests() {
-  rateLimitBuckets.clear();
+  ipBuckets.clear();
+  globalQuota.dailyCount = 0;
+  globalQuota.dailyDate = '';
   resultCache.clear();
 }
 
 module.exports = {
   PROMPT_VERSION,
   DEFAULT_GEMINI_IMAGE_MODEL,
+  DEFAULT_RATE_BURST,
+  DEFAULT_REFILL_MINUTES,
+  DEFAULT_IP_DAILY_MAX,
+  DEFAULT_GLOBAL_DAILY_MAX,
   MAX_IMAGE_BYTES,
+  readRateLimitConfig,
   buildVinylToyPrompt,
   sha256Hex,
   cacheKeyForImage,
   getClientIp,
-  checkRateLimit,
+  tryConsumeGenerationSlot,
+  formatRateLimitMessage,
   readCachedResult,
   writeCachedResult,
   parseImagePayload,

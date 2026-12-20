@@ -68,6 +68,20 @@ export async function fetchComposed2dBlob({
   );
 }
 
+export function formatVinylToyClientError(data = {}) {
+  if (data.message) return data.message;
+  if (data.reason === 'global_daily_limit' || data.reason === 'ip_daily_limit') {
+    const reset = data.dailyLimitResetsAt ? ` Resets ${data.dailyLimitResetsAt}.` : ' Resets at midnight UTC.';
+    return `Daily generation limit reached.${reset}`;
+  }
+  const mins = data.retryAfterMinutes
+    || (data.retryAfterSec ? Math.max(1, Math.ceil(data.retryAfterSec / 60)) : null);
+  if (mins) {
+    return `Generation limit reached. Try again in about ${mins} minute${mins === 1 ? '' : 's'}.`;
+  }
+  return 'Generation limit reached. Please try again later.';
+}
+
 export async function requestVinylToyTransform(imageBlob) {
   const base64 = await blobToBase64(imageBlob);
   const mimeType = imageBlob.type && imageBlob.type.startsWith('image/')
@@ -85,10 +99,13 @@ export async function requestVinylToyTransform(imageBlob) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message = data.message || data.error || `HTTP ${response.status}`;
+    const message = formatVinylToyClientError(data) || data.error || `HTTP ${response.status}`;
     const err = new Error(message);
     err.code = data.error;
+    err.reason = data.reason;
     err.retryAfterSec = data.retryAfterSec;
+    err.retryAfterMinutes = data.retryAfterMinutes;
+    err.dailyLimitResetsAt = data.dailyLimitResetsAt;
     throw err;
   }
 

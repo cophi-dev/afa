@@ -1580,9 +1580,14 @@ function App() {
             setVinylView('vinyl');
         } catch (error) {
             logError('3D Vinyl Toy generation failed', error);
-            const message = error && error.message
+            let message = error && error.message
                 ? error.message
                 : '3D Vinyl Toy generation failed. Please try again.';
+            if (error && error.code === 'rate_limited' && error.retryAfterMinutes) {
+                message = `${message} (${error.retryAfterMinutes} min)`;
+            } else if (error && error.dailyLimitResetsAt) {
+                message = `${message} Next reset: ${error.dailyLimitResetsAt}.`;
+            }
             setVinylToyError(message);
         } finally {
             setVinylToyLoading(false);

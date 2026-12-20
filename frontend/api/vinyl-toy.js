@@ -4,7 +4,8 @@ const {
   buildVinylToyPrompt,
   cacheKeyForImage,
   getClientIp,
-  checkRateLimit,
+  tryConsumeGenerationSlot,
+  formatRateLimitMessage,
   readCachedResult,
   writeCachedResult,
   parseImagePayload,
@@ -12,6 +13,19 @@ const {
 } = require('../lib/vinylToy');
 
 const UPSTREAM_TIMEOUT_MS = 90000;
+
+function sendRateLimitResponse(res, denial) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Retry-After', String(denial.retryAfterSec));
+  return res.status(429).json({
+    error: 'rate_limited',
+    reason: denial.reason,
+    message: formatRateLimitMessage(denial),
+    retryAfterSec: denial.retryAfterSec,
+    retryAfterMinutes: denial.retryAfterMinutes,
+    dailyLimitResetsAt: denial.dailyLimitResetsAt || undefined,
+  });
+}
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
@@ -21,25 +35,6 @@ module.exports = async (req, res) => {
   }
 
   const ip = getClientIp(req);
-  const rate = checkRateLimit(ip);
-  if (!rate.allowed) {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Retry-After', String(rate.retryAfterSec));
-    return res.status(429).json({
-      error: 'rate_limited',
-      message: 'Too many vinyl toy generations from this network. Please wait and try again.',
-      retryAfterSec: rate.retryAfterSec,
-    });
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(503).json({
-      error: 'gemini_not_configured',
-      message: '3D Vinyl Toy generation is not configured yet (missing GEMINI_API_KEY).',
-    });
-  }
 
   const parsed = parseImagePayload(req.body);
   if (parsed.error) {
@@ -57,6 +52,15 @@ module.exports = async (req, res) => {
     });
   }
 
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(503).json({
+      error: 'gemini_not_configured',
+      message: '3D Vinyl Toy generation is not configured yet (missing GEMINI_API_KEY).',
+    });
+  }
+
   const cacheKey = cacheKeyForImage(parsed.buffer);
   const cached = readCachedResult(cacheKey);
   if (cached) {
@@ -68,6 +72,11 @@ module.exports = async (req, res) => {
       cached: true,
       promptVersion: PROMPT_VERSION,
     });
+  }
+
+  const quota = tryConsumeGenerationSlot(ip);
+  if (!quota.allowed) {
+    return sendRateLimitResponse(res, quota);
   }
 
   const model = (process.env.GEMINI_IMAGE_MODEL || DEFAULT_GEMINI_IMAGE_MODEL).trim();
@@ -103,6 +112,8 @@ module.exports = async (req, res) => {
       return res.status(429).json({
         error: 'gemini_rate_limited',
         message: 'Image generation is temporarily rate-limited. Please try again in a minute.',
+        retryAfterSec: 60,
+        retryAfterMinutes: 1,
       });
     }
     if (error && error.name === 'AbortError') {
