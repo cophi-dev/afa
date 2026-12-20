@@ -30,13 +30,15 @@ describe('vinylToy lib', () => {
     jest.useRealTimers();
   });
 
-  it('builds a full-body vinyl toy prompt without 2D outlines (v2)', () => {
-    expect(PROMPT_VERSION).toBe('v2');
+  it('builds an ultra-polished flagship vinyl prompt without 2D outlines (v3)', () => {
+    expect(PROMPT_VERSION).toBe('v3');
     const prompt = buildVinylToyPrompt();
     expect(prompt.toLowerCase()).toContain('vinyl');
     expect(prompt.toLowerCase()).toMatch(/outline|ink|linework/);
     expect(prompt.toLowerCase()).toContain('watermark');
-    expect(prompt.toLowerCase()).toContain('entire character');
+    expect(prompt.toLowerCase()).toMatch(/cyclorama|rim light/);
+    expect(prompt.toLowerCase()).toMatch(/editor|custom|trait/);
+    expect(prompt.toLowerCase()).toMatch(/superplastic|mighty jaxx|kaws/);
   });
 
   it('requests 2K square output for gemini-3-pro-image models', () => {

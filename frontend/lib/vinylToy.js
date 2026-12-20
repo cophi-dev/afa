@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
 /** Bump when the transformation prompt changes (cache invalidation). */
-const PROMPT_VERSION = 'v2';
+const PROMPT_VERSION = 'v3';
 
 const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-3-pro-image-preview';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -175,13 +175,14 @@ function tryConsumeGenerationSlot(ip, options = {}) {
 
 function buildVinylToyPrompt() {
   return [
-    'You are converting a flat 2D illustrated character portrait into a photograph of a REAL, PHYSICAL, limited-edition collector designer vinyl art toy bust — not a retouched 2D drawing.',
-    'Style target: museum-grade Superplastic / Kidrobot / Pop Mart injected-molded vinyl figure, macro product shot on seamless studio paper.',
-    'CRITICAL — remove all 2D art artifacts from the ENTIRE character (not only accessories): eliminate every black ink outline, comic linework, hand-drawn stroke, cel-shading band, flat gradient fill, and illustration-style edge. Rebuild head, ears, brow ridge, snout, nose, lips, teeth, jaw, neck, shoulders, collar, clothing, fur, and skin entirely as thick sculpted 3D molded vinyl geometry with soft rounded bevels; edges must come only from real 3D volume, paint masks, and lighting — never from drawn outlines.',
-    'Faithfulness: keep 100% trait fidelity — same accessories, patterns, colors, expression, proportions, silhouette, and exact solid background hue as the reference. Do not invent, remove, or rename traits. Dead-on front-facing eye-level symmetry.',
-    'Materials: matte-satin soft-touch vinyl skin with subtle grain; chunky sculpted fur tufts and grooves; crisp toy paint boundaries; glossy lacquered resin on sunglasses lenses, gold/metal, jewels, and teeth.',
-    'Lighting: real studio macro photography (85mm lens look) — softbox key light, subtle rim light, gentle ambient occlusion shadows in mouth creases, under hat brim, and collar folds; shallow depth of field.',
-    'Output: single centered bust/waist-up vinyl toy product photo only. No text, labels, watermarks, logos, pedestals, hands holding the figure, or extra props.',
+    'Convert the attached flat 2D illustrated character portrait into a flagship, ultra-polished photograph of a REAL limited-edition luxury designer vinyl art toy bust — never a retouched 2D illustration.',
+    'Style target: highest-end Superplastic / Mighty Jaxx / KAWS / Pop Mart collector figure, Apple-grade macro product photography, dead-on front-facing eye-level symmetry, 85mm studio macro framing, centered bust/waist-up.',
+    'CRITICAL — ZERO 2D art on the ENTIRE sculpt (face, ears, snout, teeth, neck, clothing, every layer): no black ink outlines, comic linework, hand-drawn strokes, cel bands, or flat illustration shading. Rebuild every anatomical and costume element as pristine thick molded vinyl geometry with refined soft bevels; edges come only from sculpted volume, paint masks, and light.',
+    'Trait fidelity (1:1): preserve every trait exactly as composed in the input — all activated editor layers, custom outfits, hats, eyewear, hands, mouth, eyes, patterns, small accessories, colors, expression, proportions, silhouette, and the exact background color. Do not drop, blur, simplify, invent, remove, or rename any detail.',
+    'Flagship hero studio lighting: crisp overhead commercial softbox key light; clean dual rim lights tracing the full silhouette (ears, hat brim, shoulders) with sculptural sheen; gentle ambient occlusion in crevices (mouth, collar, fabric folds); shallow depth of field. Background: smooth subtle studio cyclorama gradient in the same hue family as the reference — never a flat solid fill.',
+    'Ultra-clean designer craftsmanship: museum-grade satin-matte molded vinyl skin, ultra-smooth surfaces, chunky sculpted fur tufts, zero rough or muddy imperfections, crisp paint boundaries between color blocks.',
+    'High-contrast luxury materials: mirror-gloss lacquered resin on eyewear lenses with crisp specular studio reflections (never flat dark plastic); porcelain-gloss enamel teeth preserving crisp fangs and mouth detail; rich electroplated/anodized sheen on gold, chrome, crowns, chains, studs, jewels; thick molded vinyl/fabric folds with crisp painted seams on jackets, collars, hats, and accessories.',
+    'Output: one hero product photo of the vinyl toy only. No text, labels, watermarks, logos, pedestals, hands, or extra props.',
   ].join(' ');
 }
 
