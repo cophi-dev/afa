@@ -13,6 +13,9 @@ import { parseTokenIdInput } from './utils/tokenId';
 import {
     buildLookFingerprint,
     fetchComposed2dBlob,
+    fetchCinemaCgiQuota,
+    formatCgiQuotaLabel,
+    overlaysFromLook,
     requestVinylToyTransform,
 } from './utils/vinylToyClient';
 import { VINYL_TOY_UI_ENABLED } from './utils/vinylToyFeature';
@@ -709,6 +712,8 @@ function App() {
     const [vinylToyLoading, setVinylToyLoading] = useState(false);
     const [vinylView, setVinylView] = useState('2d');
     const [vinylToyError, setVinylToyError] = useState('');
+    const [cgiQuota, setCgiQuota] = useState(null);
+    const [cgiCacheNote, setCgiCacheNote] = useState('');
     const vinylToyUrlRef = useRef('');
     const vinylLookFingerprintRef = useRef('');
     // ApeFest look: minted apes only (unminted stay server-side blurred, no sharp pixels reach the browser).
@@ -746,7 +751,22 @@ function App() {
 
     useEffect(() => {
         clearVinylPreview();
+        setCgiCacheNote('');
     }, [tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset, clearVinylPreview]);
+
+    useEffect(() => {
+        if (!VINYL_TOY_UI_ENABLED) return undefined;
+        let cancelled = false;
+        (async () => {
+            try {
+                const quota = await fetchCinemaCgiQuota();
+                if (!cancelled) setCgiQuota(quota);
+            } catch (e) {
+                debug('Cinema CGI quota check failed', e);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [tokenId]);
 
     const vinylLookFingerprint = useMemo(() => buildLookFingerprint({
         tokenId,
@@ -1546,6 +1566,7 @@ function App() {
         if (!tokenId || !previewActionsReady || vinylToyLoading) return;
         track('vinyl_toy', 'generate');
         setVinylToyError('');
+        setCgiCacheNote('');
         setVinylToyLoading(true);
         try {
             const composedBlob = await fetchComposed2dBlob({
@@ -1569,7 +1590,21 @@ function App() {
                 });
                 sourceBlob = await canvasToBlob(square);
             }
-            const { blob } = await requestVinylToyTransform(sourceBlob);
+            const overlays = overlaysFromLook({
+                selectedAsset,
+                secondAsset,
+                thirdAsset,
+                mouthAsset,
+                hatAsset,
+                eyesAsset,
+                clubAsset,
+            });
+            const { blob, cached, cacheNote, quota } = await requestVinylToyTransform(sourceBlob, {
+                apeId: tokenId,
+                overlays,
+            });
+            if (quota) setCgiQuota(quota);
+            if (cached && cacheNote) setCgiCacheNote(cacheNote);
             if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {
                 URL.revokeObjectURL(vinylToyUrlRef.current);
             }
@@ -1579,14 +1614,15 @@ function App() {
             setVinylToyUrl(nextUrl);
             setVinylView('vinyl');
         } catch (error) {
-            logError('3D Vinyl Toy generation failed', error);
+            logError('Cinema CGI generation failed', error);
             let message = error && error.message
                 ? error.message
-                : '3D Vinyl Toy generation failed. Please try again.';
+                : 'Cinema CGI generation failed. Please try again.';
+            if (error && error.quota) setCgiQuota(error.quota);
             if (error && error.code === 'rate_limited' && error.retryAfterMinutes) {
                 message = `${message} (${error.retryAfterMinutes} min)`;
-            } else if (error && error.dailyLimitResetsAt) {
-                message = `${message} Next reset: ${error.dailyLimitResetsAt}.`;
+            } else if (error && (error.resetAt || error.dailyLimitResetsAt)) {
+                message = `${message} Next reset: ${error.resetAt || error.dailyLimitResetsAt}.`;
             }
             setVinylToyError(message);
         } finally {
@@ -1606,7 +1642,7 @@ function App() {
         }
         link.href = href;
         if (usingVinyl) {
-            link.download = `afa-${tokenId}-vinyl-toy.png`;
+            link.download = `afa-${tokenId}-cinema-cgi.png`;
         } else {
             link.download = apefestActive ? `afa-${tokenId}-apefest.png` : `afa-${tokenId}.png`;
         }
@@ -1799,6 +1835,8 @@ function App() {
   const showingVinylToy = VINYL_TOY_UI_ENABLED && vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale;
   const displayImageUrl = showingVinylToy ? vinylToyUrl : currentImageUrl;
   const vinylToyLoadingUi = VINYL_TOY_UI_ENABLED && vinylToyLoading;
+  const cgiQuotaLabel = VINYL_TOY_UI_ENABLED ? formatCgiQuotaLabel(cgiQuota) : null;
+  const cgiQuotaExhausted = Boolean(cgiQuota && cgiQuota.remaining <= 0);
 
   const appClassName = `App ${vegasButtonClicked ? 'vegas-glamour' : ''} ${tokenId ? 'has-token' : ''} ${apefestActive ? 'apefest-mode' : ''} ${previewOnly ? 'is-unminted' : ''}`;
 
@@ -1900,7 +1938,7 @@ function App() {
               ) : (
                 <img
                   src={displayImageUrl}
-                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : (showingVinylToy ? `AFA #${tokenId} 3D vinyl toy` : `AFA #${tokenId} preview`)) : 'Ape preview'}
+                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : (showingVinylToy ? `AFA #${tokenId} Cinema CGI` : `AFA #${tokenId} preview`)) : 'Ape preview'}
                   width="1200"
                   height="1200"
                   fetchPriority="high"
@@ -1915,7 +1953,7 @@ function App() {
                   <div className="loader-progress" aria-hidden="true">
                     <span />
                   </div>
-                  <span>{vinylToyLoadingUi ? 'Sculpting your 3D vinyl toy…' : loaderMessage}</span>
+                  <span>{vinylToyLoadingUi ? 'Rendering Cinema CGI…' : loaderMessage}</span>
                 </div>
               )}
             </div>
@@ -1951,14 +1989,25 @@ function App() {
             ) : (
             <div className={`preview-actions${VINYL_TOY_UI_ENABLED ? ' preview-actions--vinyl-enabled' : ''}`}>
               {VINYL_TOY_UI_ENABLED && (
-                <button
-                  type="button"
-                  className="preview-vinyl-toy"
-                  onClick={handleGenerateVinylToy}
-                  disabled={!previewActionsReady || vinylToyLoading}
-                >
-                  {vinylToyLoading ? 'Generating 3D…' : '3D Vinyl Toy'}
-                </button>
+                <div className="preview-cgi-wrap">
+                  <button
+                    type="button"
+                    className={`preview-vinyl-toy${cgiQuotaExhausted ? ' is-quota-exhausted' : ''}`}
+                    onClick={handleGenerateVinylToy}
+                    disabled={!previewActionsReady || vinylToyLoading}
+                    title={cgiQuotaExhausted
+                      ? 'No free renders left today (midnight UTC reset). Tap to load a cached CGI if one exists.'
+                      : 'Feature-film CGI portrait (v7.2)'}
+                  >
+                    {vinylToyLoading ? 'Rendering CGI…' : 'Cinema CGI'}
+                  </button>
+                  {cgiQuotaLabel && (
+                    <p className="cgi-quota-indicator" aria-live="polite">{cgiQuotaLabel}</p>
+                  )}
+                  {cgiCacheNote && (
+                    <p className="cgi-cache-note" aria-live="polite">{cgiCacheNote}</p>
+                  )}
+                </div>
               )}
               {VINYL_TOY_UI_ENABLED && vinylToyUrl && !vinylToyStale && (
                 <div className="preview-view-toggle" role="group" aria-label="Preview mode">
@@ -1976,7 +2025,7 @@ function App() {
                     onClick={() => { setVinylView('vinyl'); track('vinyl_toy', 'view_vinyl'); }}
                     disabled={vinylToyLoading}
                   >
-                    3D Vinyl
+                    3D CGI
                   </button>
                 </div>
               )}
@@ -1987,7 +2036,7 @@ function App() {
                 disabled={!previewActionsReady || vinylToyLoadingUi}
               >
                 {showingVinylToy
-                  ? 'Download 3D Vinyl'
+                  ? 'Download Cinema CGI'
                   : (apefestActive ? 'Download 1:1' : 'Download PNG')}
               </button>
               {apefestActive && (

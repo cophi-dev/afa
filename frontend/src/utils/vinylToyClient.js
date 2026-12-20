@@ -68,6 +68,26 @@ export function buildLookFingerprint({
   ].join('|');
 }
 
+export function overlaysFromLook({
+  selectedAsset,
+  secondAsset,
+  thirdAsset,
+  mouthAsset,
+  hatAsset,
+  eyesAsset,
+  clubAsset,
+}) {
+  return [
+    selectedAsset,
+    secondAsset,
+    thirdAsset,
+    mouthAsset,
+    hatAsset,
+    eyesAsset,
+    clubAsset,
+  ].filter(Boolean);
+}
+
 export async function fetchComposed2dBlob({
   tokenId,
   previewOnly,
@@ -99,11 +119,34 @@ export async function fetchComposed2dBlob({
   );
 }
 
+export function formatCgiQuotaLabel(quota) {
+  if (!quota || typeof quota.limit !== 'number') return null;
+  const remaining = Math.max(0, quota.remaining != null ? quota.remaining : 0);
+  const limit = quota.limit;
+  if (remaining <= 0) {
+    const resetLabel = formatResetCountdown(quota.resetAt);
+    return resetLabel
+      ? `0 / ${limit} free renders left today — resets in ${resetLabel}`
+      : `0 / ${limit} free renders left today — resets at midnight UTC`;
+  }
+  return `${remaining} / ${limit} free Cinema CGI renders left today`;
+}
+
+export function formatResetCountdown(resetAtIso) {
+  if (!resetAtIso) return null;
+  const ms = Date.parse(resetAtIso) - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const hours = Math.ceil(ms / (60 * 60 * 1000));
+  if (hours < 1) return '<1h';
+  return `${hours}h`;
+}
+
 export function formatVinylToyClientError(data = {}) {
   if (data.message) return data.message;
-  if (data.reason === 'global_daily_limit' || data.reason === 'ip_daily_limit') {
-    const reset = data.dailyLimitResetsAt ? ` Resets ${data.dailyLimitResetsAt}.` : ' Resets at midnight UTC.';
-    return `Daily generation limit reached.${reset}`;
+  if (data.reason === 'user_daily_limit' || data.reason === 'global_daily_limit' || data.reason === 'ip_daily_limit') {
+    const reset = data.resetAt || data.dailyLimitResetsAt;
+    const resetMsg = reset ? ` Resets ${reset} (midnight UTC).` : ' Resets at midnight UTC.';
+    return `Daily Cinema CGI render limit reached.${resetMsg}`;
   }
   const mins = data.retryAfterMinutes
     || (data.retryAfterSec ? Math.max(1, Math.ceil(data.retryAfterSec / 60)) : null);
@@ -113,7 +156,36 @@ export function formatVinylToyClientError(data = {}) {
   return 'Generation limit reached. Please try again later.';
 }
 
-export async function requestVinylToyTransform(imageBlob) {
+export async function fetchCinemaCgiQuota() {
+  const response = await fetch('/api/vinyl-toy', {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    credentials: 'same-origin',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || `HTTP ${response.status}`);
+  }
+  return data.quota || null;
+}
+
+async function blobFromApiPayload(data) {
+  if (data.imageUrl) {
+    const imgRes = await fetch(data.imageUrl);
+    if (!imgRes.ok) throw new Error('Missing generated image');
+    return new Blob([await imgRes.blob()], { type: data.mimeType || imgRes.headers.get('content-type') || 'image/png' });
+  }
+  if (!data.image) {
+    throw new Error('Missing generated image');
+  }
+  const outMime = data.mimeType || 'image/png';
+  const binary = atob(data.image);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: outMime });
+}
+
+export async function requestVinylToyTransform(imageBlob, { apeId, overlays } = {}) {
   const pngBlob = await ensurePngSourceBlob(imageBlob);
   const base64 = await blobToBase64(pngBlob);
   const mimeType = 'image/png';
@@ -124,7 +196,13 @@ export async function requestVinylToyTransform(imageBlob) {
       Accept: 'application/json',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ image: base64, mimeType }),
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      image: base64,
+      mimeType,
+      apeId: apeId != null ? String(apeId) : '',
+      overlays: overlays || [],
+    }),
   });
 
   const data = await response.json().catch(() => ({}));
@@ -135,20 +213,16 @@ export async function requestVinylToyTransform(imageBlob) {
     err.reason = data.reason;
     err.retryAfterSec = data.retryAfterSec;
     err.retryAfterMinutes = data.retryAfterMinutes;
-    err.dailyLimitResetsAt = data.dailyLimitResetsAt;
+    err.resetAt = data.resetAt || data.dailyLimitResetsAt;
+    err.quota = data.quota;
     throw err;
   }
 
-  if (!data.image) {
-    throw new Error('Missing generated image');
-  }
-
-  const outMime = data.mimeType || 'image/png';
-  const binary = atob(data.image);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  const blob = await blobFromApiPayload(data);
   return {
-    blob: new Blob([bytes], { type: outMime }),
+    blob,
     cached: Boolean(data.cached),
+    cacheNote: data.cacheNote || null,
+    quota: data.quota || null,
   };
 }

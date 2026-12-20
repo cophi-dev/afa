@@ -3536,6 +3536,32 @@ button.suggestion-item {
   justify-content: center;
 }
 
+.preview-cgi-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  flex: 1 1 170px;
+}
+
+.cgi-quota-indicator {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  color: rgba(245, 197, 66, 0.92);
+  text-align: center;
+  font-weight: 600;
+}
+
+.cgi-cache-note {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: rgba(200, 210, 220, 0.85);
+  text-align: center;
+}
+
 .preview-vinyl-toy {
   min-height: 44px;
   padding: 0 16px;
@@ -3547,7 +3573,7 @@ button.suggestion-item {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  flex: 1 1 170px;
+  width: 100%;
   border: 1px solid rgba(245, 196, 81, 0.55);
   background: linear-gradient(180deg, rgba(36, 34, 28, 0.96), rgba(18, 17, 14, 0.96));
   color: #f5c451;

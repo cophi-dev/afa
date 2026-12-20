@@ -7,6 +7,8 @@
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^13.4.0",
     "@testing-library/user-event": "^13.5.0",
+    "@vercel/blob": "^3.0.0",
+    "@vercel/kv": "^3.0.0",
     "env-cmd": "^10.1.0",
     "ethers": "^5.7.2",
     "gifenc": "^1.0.3",
