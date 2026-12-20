@@ -6243,6 +6243,15 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    grid-column: 1 / -1;
+  }
+
+  .App.apefest-mode .preview-actions > .preview-download:not(.preview-download--wide) {
+    grid-column: 1;
+  }
+
+  .App.apefest-mode .preview-actions > .preview-download--wide {
+    grid-column: 2;
   }
 
   .share-wrap {
@@ -6280,5 +6289,25 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
   .preview-share {
     font-size: 0.78rem;
     padding-inline: 8px;
+  }
+}
+
+@media (max-width: 768px) {
+  .button-container .action-button[data-tooltip]:hover::after,
+  .button-container .action-button[data-tooltip]:focus-visible::after {
+    max-width: min(260px, calc(100vw - 24px));
+  }
+
+  .button-container .action-button:first-child[data-tooltip]:hover::after,
+  .button-container .action-button:first-child[data-tooltip]:focus-visible::after {
+    left: 0;
+    transform: none;
+  }
+
+  .button-container .action-button:last-child[data-tooltip]:hover::after,
+  .button-container .action-button:last-child[data-tooltip]:focus-visible::after {
+    left: auto;
+    right: 0;
+    transform: none;
   }
 }
