@@ -15,6 +15,7 @@ import {
     fetchComposed2dBlob,
     requestVinylToyTransform,
 } from './utils/vinylToyClient';
+import { VINYL_TOY_UI_ENABLED } from './utils/vinylToyFeature';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -1595,7 +1596,7 @@ function App() {
 
     const handleDownload = async () => {
         if ((previewOnly && !apefestActive) || !currentImageUrl.startsWith('blob:')) return;
-        const usingVinyl = vinylView === 'vinyl' && vinylToyUrl;
+        const usingVinyl = VINYL_TOY_UI_ENABLED && vinylView === 'vinyl' && vinylToyUrl;
         track('download', usingVinyl ? 'vinyl' : 'square');
         const link = document.createElement('a');
         let href = usingVinyl ? vinylToyUrl : currentImageUrl;
@@ -1795,9 +1796,9 @@ function App() {
   }, []);
 
   const vinylToyStale = Boolean(vinylToyUrl) && vinylLookFingerprintRef.current !== vinylLookFingerprint;
-  const displayImageUrl = vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale
-    ? vinylToyUrl
-    : currentImageUrl;
+  const showingVinylToy = VINYL_TOY_UI_ENABLED && vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale;
+  const displayImageUrl = showingVinylToy ? vinylToyUrl : currentImageUrl;
+  const vinylToyLoadingUi = VINYL_TOY_UI_ENABLED && vinylToyLoading;
 
   const appClassName = `App ${vegasButtonClicked ? 'vegas-glamour' : ''} ${tokenId ? 'has-token' : ''} ${apefestActive ? 'apefest-mode' : ''} ${previewOnly ? 'is-unminted' : ''}`;
 
@@ -1893,13 +1894,13 @@ function App() {
       <main className={`studio ${tokenId ? 'studio--editing' : 'studio--picking'}`}>
         <section className={`studio-preview ${tokenId ? 'has-token' : ''}`} aria-label="Preview">
           <div className="preview-card">
-            <div id="asset-display" className={`${fade || ''} ${showLoader || vinylToyLoading ? 'is-loading' : ''}`}>
+            <div id="asset-display" className={`${fade || ''} ${showLoader || vinylToyLoadingUi ? 'is-loading' : ''}`}>
               {displayImageUrl === OVERVIEW_PLACEHOLDER ? (
                 <OverviewLoopVideo />
               ) : (
                 <img
                   src={displayImageUrl}
-                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : (vinylView === 'vinyl' && vinylToyUrl ? `AFA #${tokenId} 3D vinyl toy` : `AFA #${tokenId} preview`)) : 'Ape preview'}
+                  alt={tokenId ? (previewOnly ? `Blurred preview of Ape #${tokenId}` : (showingVinylToy ? `AFA #${tokenId} 3D vinyl toy` : `AFA #${tokenId} preview`)) : 'Ape preview'}
                   width="1200"
                   height="1200"
                   fetchPriority="high"
@@ -1909,12 +1910,12 @@ function App() {
                 // 390: the baked 13px note is ~5px on screen, so a readable page overlay sits on top (>=11px, 60%).
                 <span className="apefest-note-overlay" aria-hidden="true">NOT YET MINTED</span>
               )}
-              {(showLoader || vinylToyLoading) && (
+              {(showLoader || vinylToyLoadingUi) && (
                 <div className="loader" role="status" aria-live="polite">
                   <div className="loader-progress" aria-hidden="true">
                     <span />
                   </div>
-                  <span>{vinylToyLoading ? 'Sculpting your 3D vinyl toy…' : loaderMessage}</span>
+                  <span>{vinylToyLoadingUi ? 'Sculpting your 3D vinyl toy…' : loaderMessage}</span>
                 </div>
               )}
             </div>
@@ -1948,16 +1949,18 @@ function App() {
               <p className="preview-locked-fine">Download and sharing unlock once it's minted.</p>
             </div>
             ) : (
-            <div className="preview-actions">
-              <button
-                type="button"
-                className="preview-vinyl-toy"
-                onClick={handleGenerateVinylToy}
-                disabled={!previewActionsReady || vinylToyLoading}
-              >
-                {vinylToyLoading ? 'Generating 3D…' : '3D Vinyl Toy'}
-              </button>
-              {vinylToyUrl && !vinylToyStale && (
+            <div className={`preview-actions${VINYL_TOY_UI_ENABLED ? ' preview-actions--vinyl-enabled' : ''}`}>
+              {VINYL_TOY_UI_ENABLED && (
+                <button
+                  type="button"
+                  className="preview-vinyl-toy"
+                  onClick={handleGenerateVinylToy}
+                  disabled={!previewActionsReady || vinylToyLoading}
+                >
+                  {vinylToyLoading ? 'Generating 3D…' : '3D Vinyl Toy'}
+                </button>
+              )}
+              {VINYL_TOY_UI_ENABLED && vinylToyUrl && !vinylToyStale && (
                 <div className="preview-view-toggle" role="group" aria-label="Preview mode">
                   <button
                     type="button"
@@ -1981,9 +1984,9 @@ function App() {
                 type="button"
                 className="preview-download"
                 onClick={handleDownload}
-                disabled={!previewActionsReady || vinylToyLoading}
+                disabled={!previewActionsReady || vinylToyLoadingUi}
               >
-                {vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale
+                {showingVinylToy
                   ? 'Download 3D Vinyl'
                   : (apefestActive ? 'Download 1:1' : 'Download PNG')}
               </button>
@@ -2028,7 +2031,7 @@ function App() {
                 </p>
               )}
               </div>
-              {vinylToyError && (
+              {VINYL_TOY_UI_ENABLED && vinylToyError && (
                 <p className="vinyl-toy-error" role="alert">{vinylToyError}</p>
               )}
             </div>

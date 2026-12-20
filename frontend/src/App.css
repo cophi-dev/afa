@@ -5833,15 +5833,19 @@ label { font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .hero--try .hero-ape.is-front { animation: none; } }
 
 /* PR #21: share hint under the Share button (Design spec) */
-.preview-actions { align-items: center; }
+.preview-actions { align-items: start; }
+.preview-actions.preview-actions--vinyl-enabled { align-items: center; }
 .share-wrap {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  flex: 1 1 140px;
+  align-items: flex-start;
   min-width: 0;
   max-width: 100%;
+}
+.preview-actions--vinyl-enabled .share-wrap {
+  align-items: stretch;
+  flex: 1 1 140px;
 }
 .share-hint {
   display: flex; align-items: center; gap: 6px;
@@ -6184,7 +6188,7 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
 
 /* Mobile editor action bar: 3D Vinyl Toy row + download/share (no overflow) */
 @media (max-width: 768px) {
-  .preview-actions {
+  .preview-actions.preview-actions--vinyl-enabled {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -6304,7 +6308,7 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
   }
 
   /* Primary download rows align with vinyl / toggle / share (desktop flex unchanged) */
-  .preview-actions > .preview-download {
+  .preview-actions.preview-actions--vinyl-enabled > .preview-download {
     grid-column: 1 / -1;
     width: 100%;
     max-width: 100%;
