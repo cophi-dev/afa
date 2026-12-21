@@ -22,6 +22,7 @@ import {
     requestVinylToyTransform,
 } from './utils/vinylToyClient';
 import { VINYL_TOY_UI_ENABLED } from './utils/vinylToyFeature';
+import SiteBar from './SiteBar';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -75,7 +76,7 @@ const PREVIEW_RETRY_COOLDOWN_MS = 15000;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SUGGESTION_LIMIT = 20;
 // Phillipp 14.10: all 'Mint to reveal' CTAs go to /claim (no id param; the site doesn't read it).
-const MINT_URL = 'https://www.apefacingapes.com/claim?utm_source=afa-editor&utm_medium=referral&utm_campaign=unminted-preview';
+const MINT_URL = '/claim?utm_source=afa-editor&utm_medium=referral&utm_campaign=unminted-preview';
 const LOADER_MESSAGES = [
     'Brewing ape magic...',
     'Polishing pixels...',
@@ -88,20 +89,6 @@ const MINT_GALLERY_SORT = {
     MINT_DATE: 'mintDate',
     TOKEN_ID: 'tokenId',
 };
-
-function SiteBar() {
-    return (
-        <header className="site-bar">
-            <a href="/" className="site-bar-brand" aria-label="AFA Editor home">
-                <img src="./logo-mark.png" alt="Ape Facing Apes" width="240" height="207" className="site-bar-logo" />
-                <span className="site-bar-title">Editor</span>
-            </a>
-            <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer" className="site-bar-link">
-                Mint Progress
-            </a>
-        </header>
-    );
-}
 
 // Hero auto-swap (Design spec 14.10). Fixed minted ape + curated rotating looks (GO 14.11).
 const HERO_ID = '2388';
