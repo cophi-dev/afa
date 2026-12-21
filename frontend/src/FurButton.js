@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 
 /**
- * Tactile 3D-Fur Hero CTA button.
- * Layers a photorealistic v7.2-style golden-amber ape fur plate (`/cta/fur-base.webp`)
- * beneath a Retina Canvas 2D spring-physics strand simulation matched to the exact
- * diagonal flow and sampled tones of the fur texture.
+ * Interactive 3D-Fur Hero CTA button.
  *
- * Moving the cursor (or dragging a finger) parts, combs, and catches warm anisotropic
- * studio light across the strands. The animation loop auto-sleeps at rest (0% idle CPU)
- * and respects `prefers-reduced-motion: reduce`.
+ * Dynamically extracts the selected ape's OWN fur/skin patch from the neck zone
+ * (prefers the v7.2-clean 3D render when cached — Vercel Blob serves CORS `*` —
+ * otherwise falls back immediately to the same-origin 2D preview blob URL).
+ *
+ * The extracted patch is mirror-tiled proportionally (so Cheetah/Leo spots,
+ * Noise/Trippy patterns, and metal seams never stretch), and each interactive
+ * spring-physics strand samples its exact RGB color directly from the ape's fur
+ * beneath its root. Moving the cursor (or dragging a finger) parts, combs, and
+ * illuminates the fur in real time. Auto-sleeps at rest (0% idle CPU).
  */
 function seededRandom(seed) {
   let s = seed >>> 0;
@@ -22,8 +25,7 @@ function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
 
-// Sampled directly from the v7.2 macro golden-amber fur plate (deep umber -> sunlit honey tips)
-const GOLDEN_PALETTE = [
+const DEFAULT_GOLDEN_PALETTE = [
   [54, 30, 10],
   [84, 48, 17],
   [112, 66, 25],
@@ -45,25 +47,136 @@ const MUTED_PALETTE = [
   [172, 174, 182],
 ];
 
-function buildStrands(width, height) {
+function luminance(r, g, b) {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Extracts a crisp, square-ish fur patch from the ape's neck zone
+ * (x: 44.5%..55.5%, y: 73.5%..82.5%) which stays unobstructed on shirts,
+ * hoodies, bandoliers, hats, and glasses across the BAYC/AFA template.
+ * Returns a mirror-tiled offscreen canvas + sampled pixel buffer + accent color.
+ */
+function extractFurFromImage(img) {
+  if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return null;
+  try {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    // Left-of-center neck zone crop avoids chin, shirt collars, and right-side pipes/bandoliers
+    const sx = Math.round(nw * 0.435);
+    const sy = Math.round(nh * 0.745);
+    const sw = Math.max(8, Math.round(nw * 0.08));
+    const sh = Math.max(8, Math.round(nh * 0.082));
+
+    // Step 1: isolate raw fur patch (96x84)
+    const patchW = 96;
+    const patchH = 84;
+    const patch = document.createElement('canvas');
+    patch.width = patchW;
+    patch.height = patchH;
+    const pctx = patch.getContext('2d', { willReadFrequently: true });
+    if (!pctx) return null;
+    pctx.drawImage(img, sx, sy, sw, sh, 0, 0, patchW, patchH);
+
+    // Trigger security check early (throws if canvas tainted by CORS)
+    const raw = pctx.getImageData(0, 0, patchW, patchH).data;
+
+    // Step 2: compute 8-step luminance palette + bright accent border hue
+    const samples = [];
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let count = 0;
+    for (let i = 0; i < raw.length; i += 16) {
+      const r = raw[i];
+      const g = raw[i + 1];
+      const b = raw[i + 2];
+      samples.push({ r, g, b, l: luminance(r, g, b) });
+      rSum += r;
+      gSum += g;
+      bSum += b;
+      count += 1;
+    }
+    if (!count) return null;
+    samples.sort((a, b) => a.l - b.l);
+    const palette = [0.06, 0.18, 0.30, 0.44, 0.58, 0.72, 0.86, 0.96].map((q) => {
+      const p = samples[Math.min(samples.length - 1, Math.floor(q * samples.length))];
+      return [p.r, p.g, p.b];
+    });
+    const highlight = samples[Math.min(samples.length - 1, Math.floor(0.84 * samples.length))];
+    const avg = [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)];
+
+    // Step 3: build seamless 2-tile mirrored pattern (192x84) so spots/textures never stretch or seam
+    const tileW = patchW * 2;
+    const tile = document.createElement('canvas');
+    tile.width = tileW;
+    tile.height = patchH;
+    const tctx = tile.getContext('2d', { willReadFrequently: true });
+    if (!tctx) return null;
+    tctx.drawImage(patch, 0, 0);
+    tctx.save();
+    tctx.translate(tileW, 0);
+    tctx.scale(-1, 1);
+    tctx.drawImage(patch, 0, 0);
+    tctx.restore();
+
+    const tileData = tctx.getImageData(0, 0, tileW, patchH).data;
+
+    // Slight variance check: spotted/noise skins look awesome when slightly richer/crisper
+    const spread = samples[Math.floor(0.9 * samples.length)].l - samples[Math.floor(0.1 * samples.length)].l;
+    const isPatterned = spread > 48;
+
+    return {
+      tile,
+      tileW,
+      tileH: patchH,
+      tileData,
+      palette,
+      avg,
+      accent: [
+        Math.min(255, Math.round(highlight.r * 1.12 + 12)),
+        Math.min(255, Math.round(highlight.g * 1.12 + 10)),
+        Math.min(255, Math.round(highlight.b * 1.12 + 8)),
+      ],
+      isPatterned,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function sampleTileRgb(fur, x, y, width, height) {
+  if (!fur || !fur.tileData) return null;
+  const scale = Math.max(height + 16, 84) / fur.tileH;
+  const drawW = fur.tileW * scale;
+  const tx = (((x / drawW) % 1) + 1) % 1;
+  const ty = clamp((y + 8) / (height + 16), 0, 0.999);
+  const px = Math.min(fur.tileW - 1, Math.floor(tx * fur.tileW));
+  const py = Math.min(fur.tileH - 1, Math.floor(ty * fur.tileH));
+  const idx = (py * fur.tileW + px) * 4;
+  return [fur.tileData[idx], fur.tileData[idx + 1], fur.tileData[idx + 2]];
+}
+
+function buildStrands(width, height, fur) {
   const rand = seededRandom(81472);
-  const cols = clamp(Math.round(width / 7.2), 46, 76);
-  const rows = clamp(Math.round(height / 5.2), 10, 15);
+  const cols = clamp(Math.round(width / 6.8), 48, 82);
+  const rows = clamp(Math.round(height / 4.8), 11, 16);
   const cellW = (width + 32) / cols;
   const cellH = (height + 28) / rows;
   const strands = [];
+  const palette = fur ? fur.palette : DEFAULT_GOLDEN_PALETTE;
 
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       const rx = -16 + (c + 0.08 + rand() * 0.84) * cellW;
       const ry = -14 + (r + 0.08 + rand() * 0.84) * cellH;
-      // Match the underlying photo's organic bottom-left -> top-right groomed wave (~-17deg)
+      // Organic diagonal wave matching natural groomed ape fur
       const flow =
-        -0.30 +
-        Math.sin(rx * 0.019 + ry * 0.042) * 0.22 +
+        -0.28 +
+        Math.sin(rx * 0.02 + ry * 0.044) * 0.24 +
         Math.cos(rx * 0.012 - ry * 0.058) * 0.14 +
-        (rand() - 0.5) * 0.24;
-      const len = 15 + rand() * 15;
+        (rand() - 0.5) * 0.26;
+      const len = 14 + rand() * 14;
       const tier = rand();
       const layer = tier < 0.3 ? 0 : tier < 0.68 ? 1 : 2;
       const paletteIdx =
@@ -73,16 +186,28 @@ function buildStrands(width, height) {
             ? 2 + Math.floor(rand() * 3)
             : 4 + Math.floor(rand() * 4);
       const thick =
-        layer === 0 ? 1.15 + rand() * 0.45 : layer === 1 ? 0.8 + rand() * 0.38 : 0.55 + rand() * 0.32;
+        layer === 0 ? 1.2 + rand() * 0.45 : layer === 1 ? 0.85 + rand() * 0.36 : 0.55 + rand() * 0.32;
       const bend = (rand() - 0.5) * 0.52;
       const restDx = Math.cos(flow) * len;
       const restDy = Math.sin(flow) * len;
+
+      // Exact pixel color directly beneath the strand root (preserves Leo spots, Trippy noise, etc.)
+      const localRgb = fur ? sampleTileRgb(fur, rx, ry, width, height) : null;
+      const baseRgb = localRgb || palette[paletteIdx];
+      // Slight per-strand tonal variation so solid-color furs (Blue, Pink, Gold) still read rich & hairy
+      const toneShift = (layer === 0 ? -24 : layer === 1 ? 0 : 22) + (rand() - 0.5) * 26;
+      const rgb = [
+        clamp(Math.round(baseRgb[0] + toneShift), 0, 255),
+        clamp(Math.round(baseRgb[1] + toneShift), 0, 255),
+        clamp(Math.round(baseRgb[2] + toneShift), 0, 255),
+      ];
 
       strands.push({
         rx,
         ry,
         len,
         layer,
+        rgb,
         paletteIdx,
         thick,
         bend,
@@ -110,7 +235,8 @@ export default function FurButton({
   title,
   label,
   badge,
-  apeDetailUrl = '',
+  furSourceUrl = '',
+  previewSourceUrl = '',
   isCached = false,
   isGenerating = false,
   isCacheCheck = false,
@@ -118,17 +244,11 @@ export default function FurButton({
 }) {
   const btnRef = useRef(null);
   const canvasRef = useRef(null);
-  const baseImgRef = useRef(null);
-  const fallbackDetailUrl = `${process.env.PUBLIC_URL || ''}/cta/ape814-3d-detail.webp`;
-  const [detailSrc, setDetailSrc] = React.useState(apeDetailUrl || fallbackDetailUrl);
-  useEffect(() => {
-    setDetailSrc(apeDetailUrl || fallbackDetailUrl);
-  }, [apeDetailUrl, fallbackDetailUrl]);
-  const isRemoteSquare = detailSrc !== fallbackDetailUrl;
   const stateRef = useRef({
     width: 0,
     height: 0,
     dpr: 1,
+    fur: null,
     strands: [],
     pointer: { x: -999, y: -999, vx: 0, vy: 0, active: false },
     light: { x: 0.36, y: 0.28 },
@@ -149,36 +269,28 @@ export default function FurButton({
     const ctx = canvas.getContext('2d');
     if (!ctx) return false;
     const st = stateRef.current;
-    const { width, height, strands, pointer, light, isMuted: muted, isGenerating: gen, isCacheCheck: checking } = st;
+    const { width, height, fur, strands, pointer, light, isMuted: muted, isGenerating: gen, isCacheCheck: checking } = st;
     if (!width || !height) return false;
-
-    const palette = muted ? MUTED_PALETTE : GOLDEN_PALETTE;
-    const img = baseImgRef.current;
 
     ctx.clearRect(0, 0, width, height);
 
-    // 1. Macro v7.2 golden-amber fur base with gentle volumetric parallax
-    if (img && img.complete && img.naturalWidth > 0) {
-      const shiftX = (0.5 - light.x) * 10;
+    // 1. Base coat: mirror-tiled REAL fur patch from the selected ape (zero stretching!)
+    if (fur && fur.tile) {
+      const shiftX = (0.5 - light.x) * 12;
       const shiftY = (0.5 - light.y) * 6;
-      const imgAspect = img.naturalWidth / img.naturalHeight;
-      const boxAspect = (width + 24) / (height + 16);
-      let dw;
-      let dh;
-      if (imgAspect > boxAspect) {
-        dh = height + 16;
-        dw = dh * imgAspect;
-      } else {
-        dw = width + 24;
-        dh = dw / imgAspect;
+      const scale = Math.max(height + 16, 84) / fur.tileH;
+      const drawW = fur.tileW * scale;
+      const drawH = fur.tileH * scale;
+      const startX = -drawW + ((((shiftX) % drawW) + drawW) % drawW);
+      const y = (height - drawH) * 0.5 + shiftY;
+      for (let x = startX; x < width + drawW; x += drawW) {
+        ctx.drawImage(fur.tile, x, y, drawW + 1, drawH);
       }
-      ctx.drawImage(img, (width - dw) * 0.5 + shiftX, (height - dh) * 0.5 + shiftY, dw, dh);
       if (muted) {
         ctx.fillStyle = 'rgba(18, 19, 22, 0.78)';
         ctx.fillRect(0, 0, width, height);
       } else {
-        // Subtle warm cinema-grade vignette for deep plush edges
-        ctx.fillStyle = 'rgba(32, 16, 4, 0.12)';
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.14)';
         ctx.fillRect(0, 0, width, height);
       }
     } else {
@@ -188,28 +300,28 @@ export default function FurButton({
         bg.addColorStop(0.5, '#2a2b30');
         bg.addColorStop(1, '#18191c');
       } else {
-        bg.addColorStop(0, '#4f2e0b');
-        bg.addColorStop(0.45, '#8c5a18');
-        bg.addColorStop(1, '#3b2108');
+        bg.addColorStop(0, '#3e270e');
+        bg.addColorStop(0.5, '#6e491c');
+        bg.addColorStop(1, '#311e0a');
       }
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
     }
 
-    // 2. Soft dark parting depression directly beneath the cursor / finger
+    // 2. Soft dark parting depression directly beneath pointer / finger
     if (pointer.active && !st.reducedMotion) {
-      const partGrad = ctx.createRadialGradient(pointer.x, pointer.y, 2, pointer.x, pointer.y, 48);
-      partGrad.addColorStop(0, 'rgba(20, 10, 2, 0.42)');
-      partGrad.addColorStop(0.55, 'rgba(24, 12, 2, 0.16)');
-      partGrad.addColorStop(1, 'rgba(24, 12, 2, 0)');
+      const partGrad = ctx.createRadialGradient(pointer.x, pointer.y, 2, pointer.x, pointer.y, 50);
+      partGrad.addColorStop(0, 'rgba(8, 6, 4, 0.42)');
+      partGrad.addColorStop(0.55, 'rgba(8, 6, 4, 0.16)');
+      partGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
       ctx.fillStyle = partGrad;
-      ctx.fillRect(pointer.x - 52, pointer.y - 52, 104, 104);
+      ctx.fillRect(pointer.x - 54, pointer.y - 54, 108, 108);
     }
 
-    // 3. Individual spring-physics hair strands matched to the photo's diagonal flow
+    // 3. Spring-physics hair strands colored directly from the selected ape's own fur pixels
     const lx = light.x * width;
     const ly = light.y * height;
-    const radius = 84;
+    const radius = 88;
     const radiusSq = radius * radius;
     const pSpeed = Math.hypot(pointer.vx, pointer.vy);
     const windActive = (gen || checking) && !st.reducedMotion;
@@ -224,7 +336,7 @@ export default function FurButton({
 
       if (windActive) {
         const wave = Math.sin(nowSec * 3.0 - s.rx * 0.02 + s.phase * 0.12);
-        targetDx += wave * 7;
+        targetDx += wave * 7.5;
         targetDy += Math.cos(nowSec * 2.3 - s.rx * 0.015) * 3;
       }
 
@@ -236,21 +348,18 @@ export default function FurButton({
           const dist = Math.sqrt(dSq) || 0.001;
           const falloff = 1 - dist / radius;
           const f = falloff * falloff;
-          // Radial parting as if pressing a fingertip into thick plush fur
           const partStrength = f * 18;
-          s.vx += (vx / dist) * partStrength * 0.3;
-          s.vy += (vy / dist) * partStrength * 0.3;
-          // Directional combing in exact pointer motion vector
+          s.vx += (vx / dist) * partStrength * 0.32;
+          s.vy += (vy / dist) * partStrength * 0.32;
           if (pSpeed > 0.3) {
-            const drag = Math.min(22, pSpeed * 0.65) * f;
-            s.vx += (pointer.vx / (pSpeed || 1)) * drag * 0.42;
-            s.vy += (pointer.vy / (pSpeed || 1)) * drag * 0.42;
+            const drag = Math.min(24, pSpeed * 0.68) * f;
+            s.vx += (pointer.vx / (pSpeed || 1)) * drag * 0.44;
+            s.vy += (pointer.vy / (pSpeed || 1)) * drag * 0.44;
           }
         }
       }
 
       if (!st.reducedMotion) {
-        // Soft velvety spring recovery
         const ax = (targetDx - s.dx) * 0.088;
         const ay = (targetDy - s.dy) * 0.088;
         s.vx = (s.vx + ax) * 0.81;
@@ -259,7 +368,7 @@ export default function FurButton({
         s.dy += s.vy;
 
         const curLen = Math.hypot(s.dx, s.dy);
-        const maxLen = s.len * 1.55;
+        const maxLen = s.len * 1.58;
         if (curLen > maxLen) {
           const k = maxLen / curLen;
           s.dx *= k;
@@ -282,16 +391,15 @@ export default function FurButton({
 
       const ld = Math.hypot(tx - lx, ty - ly);
       const spec = clamp(1 - ld / (width * 0.36), 0, 1);
-      const brushed = clamp(Math.hypot(s.dx - s.restDx, s.dy - s.restDy) / 12, 0, 1);
-      const c = palette[s.paletteIdx];
-      const lift = muted ? spec * 24 + brushed * 18 : spec * 52 + brushed * 38;
+      const brushed = clamp(Math.hypot(s.dx - s.restDx, s.dy - s.restDy) / 11, 0, 1);
+      const c = muted ? MUTED_PALETTE[s.paletteIdx] : s.rgb;
+      const lift = muted ? spec * 24 + brushed * 18 : spec * 48 + brushed * 36;
       const cr = Math.min(255, Math.round(c[0] + lift));
-      const cg = Math.min(255, Math.round(c[1] + lift * (muted ? 1 : 0.86)));
-      const cb = Math.min(255, Math.round(c[2] + lift * (muted ? 1 : 0.52)));
-      // Keep strands seamlessly blended at rest, brightening crisply when brushed or lit
-      const alpha = (s.layer === 0 ? 0.28 : s.layer === 1 ? 0.38 : 0.48) + brushed * 0.36 + spec * 0.14;
+      const cg = Math.min(255, Math.round(c[1] + lift * (muted ? 1 : 0.96)));
+      const cb = Math.min(255, Math.round(c[2] + lift * (muted ? 1 : 0.88)));
+      const alpha = (s.layer === 0 ? 0.38 : s.layer === 1 ? 0.52 : 0.64) + brushed * 0.3 + spec * 0.14;
 
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${Math.min(0.92, alpha).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${Math.min(0.95, alpha).toFixed(2)})`;
       ctx.lineWidth = s.thick;
       ctx.beginPath();
       ctx.moveTo(s.rx, s.ry);
@@ -299,15 +407,15 @@ export default function FurButton({
       ctx.stroke();
     }
 
-    // 4. Warm anisotropic studio sheen following cursor
-    const sheen = ctx.createRadialGradient(lx, ly, 2, lx, ly, width * 0.42);
+    // 4. Anisotropic studio sheen following cursor
+    const sheen = ctx.createRadialGradient(lx, ly, 2, lx, ly, width * 0.44);
     if (muted) {
       sheen.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-      sheen.addColorStop(1, 'rgba(0, 0, 0, 0.2)');
+      sheen.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
     } else {
-      sheen.addColorStop(0, 'rgba(255, 232, 168, 0.26)');
-      sheen.addColorStop(0.45, 'rgba(246, 201, 83, 0.06)');
-      sheen.addColorStop(1, 'rgba(18, 9, 2, 0.26)');
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
+      sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
+      sheen.addColorStop(1, 'rgba(8, 6, 4, 0.28)');
     }
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, width, height);
@@ -332,6 +440,51 @@ export default function FurButton({
     st.rafId = window.requestAnimationFrame(tick);
   }, [drawFrame]);
 
+  const applyExtractedFur = useCallback((fur) => {
+    const st = stateRef.current;
+    st.fur = fur;
+    const btn = btnRef.current;
+    if (btn && fur && fur.accent) {
+      const [ar, ag, ab] = fur.accent;
+      btn.style.setProperty('--fur-border', `rgba(${ar}, ${ag}, ${ab}, 0.56)`);
+      btn.style.setProperty('--fur-glow', `rgba(${ar}, ${ag}, ${ab}, 0.22)`);
+    }
+    if (st.width && st.height) {
+      st.strands = buildStrands(st.width, st.height, fur);
+    }
+    drawFrame(performance.now() * 0.001);
+  }, [drawFrame]);
+
+  // Extract fur from the selected ape (prefers cached v7.2 3D render, immediately seeded by 2D preview blob)
+  useEffect(() => {
+    let cancelled = false;
+    const loadAndExtract = (url, isCrossOrigin) => {
+      if (!url) return;
+      const img = new Image();
+      if (isCrossOrigin) img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (cancelled) return;
+        const fur = extractFurFromImage(img);
+        if (fur) applyExtractedFur(fur);
+      };
+      img.src = url;
+    };
+
+    // Fast path: sample straight from same-origin 2D ape blob URL (0ms, zero extra network!)
+    if (previewSourceUrl && (previewSourceUrl.startsWith('blob:') || previewSourceUrl.startsWith('data:'))) {
+      loadAndExtract(previewSourceUrl, false);
+    }
+
+    // Upgrade path: when this ape has a cached v7.2 3D render on Vercel Blob (CORS *), sample the real CGI fur!
+    if (furSourceUrl) {
+      loadAndExtract(furSourceUrl, true);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewSourceUrl, furSourceUrl, applyExtractedFur]);
+
   const resizeCanvas = useCallback(() => {
     const btn = btnRef.current;
     const canvas = canvasRef.current;
@@ -349,7 +502,7 @@ export default function FurButton({
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    st.strands = buildStrands(width, height);
+    st.strands = buildStrands(width, height, st.fur);
     drawFrame(performance.now() * 0.001);
   }, [drawFrame]);
 
@@ -368,14 +521,6 @@ export default function FurButton({
     };
     syncMotion();
     if (mq && mq.addEventListener) mq.addEventListener('change', syncMotion);
-
-    const img = new Image();
-    img.src = `${process.env.PUBLIC_URL || ''}/cta/fur-base.webp`;
-    img.onload = () => {
-      baseImgRef.current = img;
-      drawFrame(performance.now() * 0.001);
-    };
-    baseImgRef.current = img;
 
     resizeCanvas();
     const ro = typeof ResizeObserver !== 'undefined' && btnRef.current
@@ -421,12 +566,8 @@ export default function FurButton({
     if (!st.reducedMotion) {
       const rx = ((0.5 - st.light.y) * 4.5).toFixed(2);
       const ry = ((st.light.x - 0.5) * 4.5).toFixed(2);
-      const apx = ((st.light.x - 0.5) * 8).toFixed(1);
-      const apy = ((st.light.y - 0.5) * 5).toFixed(1);
       btn.style.setProperty('--fur-rx', `${rx}deg`);
       btn.style.setProperty('--fur-ry', `${ry}deg`);
-      btn.style.setProperty('--ape-px', `${apx}px`);
-      btn.style.setProperty('--ape-py', `${apy}px`);
       ensureRunning();
     }
   }, [ensureRunning]);
@@ -442,8 +583,6 @@ export default function FurButton({
     if (btn) {
       btn.style.setProperty('--fur-rx', '0deg');
       btn.style.setProperty('--fur-ry', '0deg');
-      btn.style.setProperty('--ape-px', '0px');
-      btn.style.setProperty('--ape-py', '0px');
     }
     if (!st.reducedMotion) ensureRunning();
   }, [ensureRunning]);
@@ -477,16 +616,6 @@ export default function FurButton({
       title={title}
     >
       <canvas ref={canvasRef} className="fur-btn__canvas" aria-hidden="true" />
-      <span className={`fur-btn__ape${isRemoteSquare ? ' is-full-render' : ''}`} aria-hidden="true">
-        <img
-          src={detailSrc}
-          alt=""
-          decoding="async"
-          onError={() => {
-            if (detailSrc !== fallbackDetailUrl) setDetailSrc(fallbackDetailUrl);
-          }}
-        />
-      </span>
       <span className="fur-btn__scrim" aria-hidden="true" />
       <span className="fur-btn__content">
         <span className="fur-btn__label">{label}</span>

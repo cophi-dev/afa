@@ -2091,7 +2091,8 @@ function App() {
                     : 'Feature-film CGI portrait (v7.2)')}
                 label={cgiHeroPrimaryLabel}
                 badge={cgiComboCachedKnown ? null : cgiHeroBadge}
-                apeDetailUrl={cgiComboCachedKnown ? cgiCachedImageUrl : ''}
+                furSourceUrl={cgiComboCachedKnown ? cgiCachedImageUrl : ''}
+                previewSourceUrl={String(currentImageUrl || '')}
                 isCached={cgiComboCachedKnown}
                 isGenerating={vinylToyLoading}
                 isCacheCheck={cgiCacheCheckPending}
