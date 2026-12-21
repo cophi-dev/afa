@@ -1,6 +1,7 @@
 // Generated from the picker <select> options in App.js. Keep in sync.
 export const ASSET_LABELS = {
   "outfit": {
+    "xmas_jacket": "Xmas Jacket",
     "apefest_merch_2025": "Apefest Merch 2025",
     "vegas": "Vegas BAYC",
     "german_ape_club_clothes": "German Ape Club",
@@ -34,6 +35,7 @@ export const ASSET_LABELS = {
     "big_smile": "Big Smile"
   },
   "hat": {
+    "xmas_cap": "Xmas Cap",
     "vegas": "Vegas BAYC",
     "german_ape_club_hat": "German Ape Club",
     "mindfully_bored_cap": "Mindfully Bored Cap",

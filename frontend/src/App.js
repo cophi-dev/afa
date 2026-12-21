@@ -33,6 +33,17 @@ import { VINYL_TOY_UI_ENABLED } from './utils/vinylToyFeature';
 import SiteBar from './SiteBar';
 import UnmintedMintCTA from './UnmintedMintCTA';
 import FurButton from './FurButton';
+import Snowfall from './components/Snowfall';
+import XmasHero from './components/XmasHero';
+import XmasDropBar from './components/XmasDropBar';
+import {
+    compositeLocalOverlays,
+    fetchBlobWithLocalOverlays,
+    isLocalHatAsset,
+    isLocalOutfitAsset,
+    LOCAL_OVERLAY_IDS,
+} from './utils/localOverlays';
+import { XMAS_2026_ENABLED, XMAS_SPOTLIGHT_HATS, XMAS_SPOTLIGHT_OUTFITS } from './utils/xmas2026';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -1109,14 +1120,16 @@ function App() {
       setLoaderMessage(LOADER_MESSAGES[requestId % LOADER_MESSAGES.length]);
       const resolvedBaseAsset = newSelectedAsset || 'AFA';
     
+        const localHat = isLocalHatAsset(newHatAsset) ? newHatAsset : '';
+        const localOutfit = isLocalOutfitAsset(newSecondAsset) ? newSecondAsset : '';
         const queryParams = new URLSearchParams({
             tokenId: newTokenId,
             assetType: resolvedBaseAsset,
-            secondAssetType: newSecondAsset || '',
+            secondAssetType: localOutfit ? '' : (newSecondAsset || ''),
             thirdAssetType: newThirdAsset || '',
             mouthAssetType: newMouthAsset || '',
             eyesAssetType: newEyesAsset || '',
-            hatAssetType: newHatAsset || '',
+            hatAssetType: localHat ? '' : (newHatAsset || ''),
             clubAssetType: newClubAsset || ''
         });
     
@@ -1172,13 +1185,17 @@ function App() {
         fetchWithBackoff()
         .then(async (rawBlob) => {
             if (requestId !== activeRenderRequestRef.current) return;
-            let blob = rawBlob;
+            let composedBase = rawBlob;
+            if (localHat || localOutfit) {
+                composedBase = await compositeLocalOverlays(rawBlob, { localHat, localOutfit });
+            }
+            let blob = composedBase;
             apefestSrcRef.current = null;
             if (isApefest) {
-                const img = await loadImage(URL.createObjectURL(rawBlob));
+                const img = await loadImage(URL.createObjectURL(composedBase));
                 // Minted: exact launch-post render (afa's scene maths, bit-exact, in a worker).
                 // Unminted (blurred preview): editor look on top of the server blur.
-                const square = await renderApefestLaunch(rawBlob, 'square', { unminted: isPreviewOnly, tokenId: newTokenId });
+                const square = await renderApefestLaunch(composedBase, 'square', { unminted: isPreviewOnly, tokenId: newTokenId });
                 // Show the exact pixels at once (BMP); encode the PNG for download/share afterwards.
                 blob = square.apefestBmp || await canvasToBlob(square);
                 apefestPngRef.current = null;
@@ -1187,7 +1204,7 @@ function App() {
                     apefestPngRef.current = () => { if (!png) png = canvasToBlob(square); return png; };
                     setTimeout(() => { if (apefestPngRef.current) apefestPngRef.current(); }, 1200);
                 }
-                apefestSrcRef.current = { img, blob: rawBlob };
+                apefestSrcRef.current = { img, blob: composedBase };
                 if (requestId !== activeRenderRequestRef.current) return;
             }
             setSyncPendingTokenId('');
@@ -1429,6 +1446,24 @@ function App() {
         if (look.club) setClubAsset(look.club);
     }, [handleTokenSubmit]);
 
+    const handleTryXmasLook = useCallback(async (id, { hat = '', outfit = '' }) => {
+        const result = await handleTokenSubmit(id);
+        if (!result?.ok) return;
+        setSelectedAsset('');
+        setSecondAsset(outfit);
+        setThirdAsset('');
+        setMouthAsset('');
+        setHatAsset(hat);
+        setEyesAsset('');
+        setClubAsset('');
+        track('xmas_look', String(id));
+    }, [handleTokenSubmit]);
+
+    const fetchAssetBlobWithLocalOverlays = useCallback(
+        (path) => fetchBlobWithLocalOverlays(path, (p) => fetchFromAnyBase(p, (r) => r.blob())),
+        [fetchFromAnyBase],
+    );
+
     const handleOpenCreation = useCallback(async (item) => {
         if (!item || item.apeId == null || item.apeId === '') return;
         await handleOpenLook(String(item.apeId), item.look || {});
@@ -1641,6 +1676,12 @@ function App() {
         document.body.classList.toggle('apefest-body', apefestActive);
         return () => document.body.classList.remove('apefest-body');
     }, [apefestActive]);
+
+    useEffect(() => {
+        const onLanding = XMAS_2026_ENABLED && !tokenId && !isCheckingMint;
+        document.body.classList.toggle('xmas-body', onLanding);
+        return () => document.body.classList.remove('xmas-body');
+    }, [tokenId, isCheckingMint]);
 
     const previewActionsReady = Boolean(tokenId)
         && String(currentImageUrl).startsWith('blob:')
@@ -2026,15 +2067,24 @@ function App() {
       )}
       <a className="skip-link" href="#editor-controls">Skip to editor</a>
       <SiteBar />
+      {XMAS_2026_ENABLED && !tokenId && !isCheckingMint && <Snowfall />}
       {!tokenId && !isCheckingMint && (
-        <Hero
-          mintedIds={mintedTokenIds}
-          onSubmitId={handleTokenSubmit}
-          onOpenLook={handleOpenLook}
-          apefest={APEFEST_DEFAULT_ON && apefest}
-          explore={APEFEST_DEFAULT_ON}
-          onExplore={handleExplore}
-        />
+        XMAS_2026_ENABLED ? (
+          <XmasHero
+            mintedIds={mintedTokenIds}
+            onSubmitId={handleTokenSubmit}
+            onTryXmasLook={handleTryXmasLook}
+          />
+        ) : (
+          <Hero
+            mintedIds={mintedTokenIds}
+            onSubmitId={handleTokenSubmit}
+            onOpenLook={handleOpenLook}
+            apefest={APEFEST_DEFAULT_ON && apefest}
+            explore={APEFEST_DEFAULT_ON}
+            onExplore={handleExplore}
+          />
+        )
       )}
       {tokenId && (
         <MiniPreviewBar
@@ -2379,6 +2429,25 @@ function App() {
             </div>
           </details>
 
+          {traitEditorEnabled && XMAS_2026_ENABLED && tokenId && (
+            <XmasDropBar
+              hatAsset={hatAsset}
+              secondAsset={secondAsset}
+              disabled={!tokenId || isCheckingMint || thirdAsset === 'selfie'}
+              onToggleCap={() => setHatAsset(hatAsset === LOCAL_OVERLAY_IDS.HAT ? '' : LOCAL_OVERLAY_IDS.HAT)}
+              onToggleJacket={() => setSecondAsset(secondAsset === LOCAL_OVERLAY_IDS.OUTFIT ? '' : LOCAL_OVERLAY_IDS.OUTFIT)}
+              onFullSet={() => {
+                const both = hatAsset === LOCAL_OVERLAY_IDS.HAT && secondAsset === LOCAL_OVERLAY_IDS.OUTFIT;
+                if (both) {
+                  setHatAsset('');
+                  setSecondAsset('');
+                } else {
+                  setHatAsset(LOCAL_OVERLAY_IDS.HAT);
+                  setSecondAsset(LOCAL_OVERLAY_IDS.OUTFIT);
+                }
+              }}
+            />
+          )}
           {traitEditorEnabled && (
             <>
               <details className="panel-group" open>
@@ -2397,6 +2466,7 @@ function App() {
                                 disabled={thirdAsset === 'selfie' || clubAsset}
                             >
                                 <option value="">Select</option>
+                                <option value="xmas_jacket">Xmas Jacket</option>
                                 <option value="apefest_merch_2025">Apefest Merch 2025</option>
                                 <option value="vegas">Vegas BAYC</option>
                                 <option value="german_ape_club_clothes">German Ape Club</option>
@@ -2430,8 +2500,9 @@ function App() {
                               value={secondAsset}
                               onPick={(v) => handleSecondAssetChange({ target: { value: secondAsset === v ? '' : v } })}
                               disabled={thirdAsset === 'selfie' || Boolean(clubAsset)}
-                              fetchAssetBlob={(path) => fetchFromAnyBase(path, (r) => r.blob())}
+                              fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="outfit"
+                              spotlightValues={XMAS_SPOTLIGHT_OUTFITS}
                             />
                         </div>
                     </div>
@@ -2471,7 +2542,7 @@ function App() {
                               value={mouthAsset}
                               onPick={(v) => handleMouthAssetChange({ target: { value: mouthAsset === v ? '' : v } })}
                               disabled={clubAsset === 'elite'}
-                              fetchAssetBlob={(path) => fetchFromAnyBase(path, (r) => r.blob())}
+                              fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="mouth"
                             />
                         </div>
@@ -2488,6 +2559,7 @@ function App() {
                                 disabled={clubAsset || secondAsset === 'singe_hoodie_glow' || secondAsset === 'singe_hoodie'}
                             >
                                 <option value="">Select</option>
+                                <option value="xmas_cap">Xmas Cap</option>
                                 <option value="vegas">Vegas BAYC</option>
                                 <option value="german_ape_club_hat">German Ape Club</option>
                                 <option value="mindfully_bored_cap">Mindfully Bored Cap</option>
@@ -2511,8 +2583,9 @@ function App() {
                               value={hatAsset}
                               onPick={(v) => handleHatAssetChange({ target: { value: hatAsset === v ? '' : v } })}
                               disabled={Boolean(clubAsset) || secondAsset === 'singe_hoodie_glow' || secondAsset === 'singe_hoodie'}
-                              fetchAssetBlob={(path) => fetchFromAnyBase(path, (r) => r.blob())}
+                              fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="hat"
+                              spotlightValues={XMAS_SPOTLIGHT_HATS}
                             />
                         </div>
                     </div>
@@ -2545,7 +2618,7 @@ function App() {
                               value={eyesAsset}
                               onPick={(v) => handleEyesAssetChange({ target: { value: eyesAsset === v ? '' : v } })}
                               disabled={clubAsset === 'elite'}
-                              fetchAssetBlob={(path) => fetchFromAnyBase(path, (r) => r.blob())}
+                              fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="eyes"
                             />
                         </div>
@@ -2605,7 +2678,7 @@ function App() {
                               value={selectedAsset}
                               onPick={(v) => handleAssetChange({ target: { value: selectedAsset === v ? '' : v } })}
                               disabled={thirdAsset === 'selfie' || clubAsset === 'elite'}
-                              fetchAssetBlob={(path) => fetchFromAnyBase(path, (r) => r.blob())}
+                              fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="hand"
                             />
                         </div>
@@ -2683,7 +2756,7 @@ function App() {
                               value={thirdAsset}
                               onPick={(v) => handleThirdAssetChange({ target: { value: thirdAsset === v ? '' : v } })}
                               disabled={clubAsset === 'elite' || apefestActive}
-                              fetchAssetBlob={(path) => fetchFromAnyBase(path, (r) => r.blob())}
+                              fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="extra"
                             />
                       </div>
