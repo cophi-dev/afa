@@ -2901,6 +2901,107 @@ button.gallery-item:focus-visible {
   text-align: left;
 }
 
+/* Unminted ape: full-width mint CTA (preview column + editor sidebar) */
+.unminted-mint-cta {
+  margin-top: 14px;
+  padding: 20px 18px;
+  border-radius: var(--radius-md, 12px);
+  border: 1px solid rgba(245, 196, 81, 0.35);
+  background:
+    linear-gradient(145deg, rgba(245, 196, 81, 0.12), rgba(127, 93, 255, 0.08)),
+    rgba(8, 10, 16, 0.92);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  text-align: left;
+}
+
+.unminted-mint-cta--panel {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+
+.unminted-mint-cta__eyebrow {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--primary-color, #f5c451);
+}
+
+.unminted-mint-cta__title {
+  margin: 0 0 10px;
+  font-family: var(--font-display, 'Saira Extra Condensed', sans-serif);
+  font-size: clamp(1.35rem, 4.5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.unminted-mint-cta__copy {
+  margin: 0 0 12px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.unminted-mint-cta__list {
+  margin: 0 0 16px;
+  padding-left: 1.1rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.unminted-mint-cta__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 12px;
+  border: none;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  color: #1a1208;
+  background: linear-gradient(135deg, #f5c451 0%, #e8a82a 100%);
+  box-shadow: 0 8px 28px rgba(245, 196, 81, 0.35);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.unminted-mint-cta__button:hover,
+.unminted-mint-cta__button:focus-visible {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 36px rgba(245, 196, 81, 0.45);
+}
+
+.unminted-mint-cta__fine {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.mint-status-check {
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted-text, #8b8f9b);
+}
+
+.mint-status-check--panel {
+  margin: 0 0 14px;
+  padding: 16px;
+  border-radius: var(--radius-md, 12px);
+  border: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.25);
+  text-align: center;
+}
+
+.App.is-unminted-focus .studio-controls .token-panel {
+  order: -1;
+}
+
 .claim-prompt {
   max-width: 560px;
   margin: 14px auto 0;
