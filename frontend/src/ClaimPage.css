@@ -184,6 +184,18 @@
   font-size: 0.9rem;
 }
 
+.claim-list-label {
+  margin: 14px 0 0;
+  font-size: 0.85rem;
+}
+
+.claim-reclaim-inline {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .claim-bayc-list {
   list-style: none;
   margin: 12px 0 0;

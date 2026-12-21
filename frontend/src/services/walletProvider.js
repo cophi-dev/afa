@@ -131,8 +131,11 @@ export function humanizeTxError(err) {
   if (/ERC721: token already minted|already minted/i.test(reason)) {
     return 'One of these apes was just minted by someone else.';
   }
+  if (/ERC721: invalid token ID/i.test(reason)) {
+    return 'This AFA is not minted yet. Mint with ETH or APE instead — callToApe only works after mint.';
+  }
   if (/execution reverted/i.test(reason)) {
-    return 'Transaction reverted. You must own the matching BAYC for each ID, and the AFA must not be minted yet.';
+    return 'Transaction reverted. Check that you own the matching BAYC and chose the correct mint or reclaim action.';
   }
   logError('claim_tx_error', err);
   return reason || 'Transaction failed.';

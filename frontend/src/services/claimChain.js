@@ -91,6 +91,21 @@ export function encodeCallToApe(tokenIds) {
   return afaInterface.encodeFunctionData('callToApe', [tokenIds]);
 }
 
+/**
+ * `callToApe` only reclaims an already-minted AFA to the BAYC holder's wallet.
+ * Returns false when the AFA is unminted or already held by the BAYC wallet.
+ */
+export function canReclaimAfaToBaycWallet({ minted, afaOwner, baycHolderWallet }) {
+  if (!minted || !afaOwner || !baycHolderWallet) return false;
+  try {
+    const afa = ethers.utils.getAddress(afaOwner);
+    const baycWallet = ethers.utils.getAddress(baycHolderWallet);
+    return afa !== baycWallet;
+  } catch {
+    return false;
+  }
+}
+
 export function shortenAddress(address) {
   if (!address) return '';
   const a = String(address);

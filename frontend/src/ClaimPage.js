@@ -5,11 +5,13 @@ import { pickerTilePath } from './AssetStrip';
 import { fetchRender3dCacheStatus } from './utils/vinylToyClient';
 import { track } from './utils/track';
 import {
+  canReclaimAfaToBaycWallet,
   fetchAfaTokenStatus,
   fetchMintPrices,
   listBaycTokenIds,
   parseClaimTokenId,
   shortenAddress,
+  walletOwnsBayc,
   etherscanAddressUrl,
   etherscanTxUrl,
 } from './services/claimChain';
@@ -27,7 +29,6 @@ import {
 import './ClaimPage.css';
 
 const PAYMENT = {
-  FREE: 'free',
   ETH: 'eth',
   APE: 'ape',
 };
@@ -72,7 +73,9 @@ export default function ClaimPage() {
   const [walletAfaStatus, setWalletAfaStatus] = useState({});
 
   const [selected, setSelected] = useState(new Set());
-  const [payment, setPayment] = useState(PAYMENT.FREE);
+  const [reclaimSelected, setReclaimSelected] = useState(new Set());
+  const [payment, setPayment] = useState(PAYMENT.ETH);
+  const [activeOwnsBayc, setActiveOwnsBayc] = useState(false);
 
   const [apeBalance, setApeBalance] = useState(null);
   const [apeAllowance, setApeAllowance] = useState(null);
@@ -154,6 +157,24 @@ export default function ClaimPage() {
       cancelled = true;
     };
   }, [activeId, status?.minted]);
+
+  useEffect(() => {
+    if (activeId == null || !wallet || !signer) {
+      setActiveOwnsBayc(false);
+      return;
+    }
+    let cancelled = false;
+    walletOwnsBayc(wallet, activeId, signer)
+      .then((owns) => {
+        if (!cancelled) setActiveOwnsBayc(owns);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveOwnsBayc(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId, wallet, signer]);
 
   const refreshWalletApe = useCallback(async (address, providerOrSigner) => {
     if (!address) return;
@@ -245,6 +266,31 @@ export default function ClaimPage() {
     [baycIds, walletAfaStatus]
   );
 
+  const reclaimableBayc = useMemo(
+    () =>
+      baycIds.filter((id) =>
+        canReclaimAfaToBaycWallet({
+          minted: walletAfaStatus[id]?.minted,
+          afaOwner: walletAfaStatus[id]?.owner,
+          baycHolderWallet: wallet,
+        })
+      ),
+    [baycIds, walletAfaStatus, wallet]
+  );
+
+  const activeCanReclaim = useMemo(
+    () =>
+      status &&
+      wallet &&
+      activeOwnsBayc &&
+      canReclaimAfaToBaycWallet({
+        minted: status.minted,
+        afaOwner: status.owner,
+        baycHolderWallet: wallet,
+      }),
+    [status, wallet, activeOwnsBayc]
+  );
+
   const toggleSelect = (id) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -254,7 +300,20 @@ export default function ClaimPage() {
     });
   };
 
+  const toggleReclaimSelect = (id) => {
+    setReclaimSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const selectedList = useMemo(() => [...selected].sort((a, b) => a - b), [selected]);
+  const reclaimSelectedList = useMemo(
+    () => [...reclaimSelected].sort((a, b) => a - b),
+    [reclaimSelected]
+  );
 
   const priceEthTotal = useMemo(() => {
     if (!prices || !selectedList.length) return null;
@@ -271,7 +330,7 @@ export default function ClaimPage() {
     return apeAllowance.lt(priceApeTotal);
   }, [payment, priceApeTotal, apeAllowance]);
 
-  const executeClaim = async () => {
+  const executeMint = async () => {
     if (!signer || !wallet || selectedList.length === 0) return;
     setTxError(null);
     setTxHash(null);
@@ -279,9 +338,7 @@ export default function ClaimPage() {
     setTxPhase('signing');
     try {
       let tx;
-      if (payment === PAYMENT.FREE) {
-        tx = await sendCallToApe(selectedList, signer);
-      } else if (payment === PAYMENT.ETH) {
+      if (payment === PAYMENT.ETH) {
         if (!priceEthTotal) throw new Error('price_unavailable');
         tx = await sendMintEth(selectedList, priceEthTotal, signer, '');
       } else if (payment === PAYMENT.APE) {
@@ -295,6 +352,8 @@ export default function ClaimPage() {
         }
         setTxPhase('signing');
         tx = await sendMintApe(selectedList, signer, '');
+      } else {
+        throw new Error('invalid_payment');
       }
       setTxPhase('confirming');
       const receipt = await tx.wait();
@@ -309,6 +368,31 @@ export default function ClaimPage() {
       setTxPhase('error');
       setTxError(humanizeTxError(err));
       track('claim_mint_error', payment);
+    }
+  };
+
+  const executeReclaim = async (ids) => {
+    const targetIds = ids && ids.length ? ids : reclaimSelectedList;
+    if (!signer || !wallet || targetIds.length === 0) return;
+    setTxError(null);
+    setTxHash(null);
+    setMintedIds([]);
+    setTxPhase('signing');
+    try {
+      const tx = await sendCallToApe(targetIds, signer);
+      setTxPhase('confirming');
+      const receipt = await tx.wait();
+      setTxHash(receipt.transactionHash);
+      setMintedIds([...targetIds]);
+      setReclaimSelected(new Set());
+      setTxPhase('confirmed');
+      track('claim_reclaim_success');
+      await refreshBaycList(wallet, signer);
+      if (activeId != null) await loadStatus(activeId);
+    } catch (err) {
+      setTxPhase('error');
+      setTxError(humanizeTxError(err));
+      track('claim_reclaim_error');
     }
   };
 
@@ -331,9 +415,9 @@ export default function ClaimPage() {
           <p className="claim-eyebrow">Ape Facing Apes · Ethereum Mainnet</p>
           <h1 className="claim-title">Mint &amp; Claim</h1>
           <p className="claim-lede">
-            Look up any BAYC ID, check on-chain mint status, and mint your 1/1 AFA.
-            BAYC holders can claim free via <code>callToApe</code>, or pay 0.05 ETH / 69 APE per ape
-            through <code>mint</code>.
+            Look up any BAYC ID, check on-chain mint status, and mint your 1/1 AFA with{' '}
+            <code>mint</code> (0.05 ETH or 69 APE, read live from contract). If an AFA is already
+            minted to another wallet, BAYC holders can reclaim it with <code>callToApe</code> (gas only).
           </p>
         </div>
 
@@ -365,7 +449,7 @@ export default function ClaimPage() {
                 <div className="claim-status-head">
                   <h2>Ape #{status.tokenId}</h2>
                   <span className={`claim-badge${status.minted ? ' is-minted' : ' is-available'}`}>
-                    {status.minted ? 'Already Minted' : 'Available to Claim'}
+                    {status.minted ? 'Already Minted' : 'Not Minted Yet'}
                   </span>
                 </div>
                 {status.minted && status.owner && (
@@ -377,7 +461,28 @@ export default function ClaimPage() {
                   </p>
                 )}
                 {!status.minted && (
-                  <p className="claim-hint">This AFA is not minted yet. Connect your wallet to claim if you own BAYC #{status.tokenId}.</p>
+                  <p className="claim-hint">
+                    This AFA is not minted yet. Connect your wallet and mint with ETH or APE if you
+                    own BAYC #{status.tokenId}.
+                  </p>
+                )}
+                {activeCanReclaim && (
+                  <div className="claim-reclaim-inline">
+                    <p className="claim-hint">
+                      You own BAYC #{status.tokenId} but AFA #{status.tokenId} is held by another
+                      wallet. Reclaim it to your wallet (gas only).
+                    </p>
+                    <button
+                      type="button"
+                      className="claim-btn claim-btn-primary"
+                      disabled={!signer || txPhase === 'signing' || txPhase === 'confirming'}
+                      onClick={() => executeReclaim([status.tokenId])}
+                    >
+                      {txPhase === 'signing' && 'Confirm in wallet…'}
+                      {txPhase === 'confirming' && 'Confirming on-chain…'}
+                      {!txPhase && 'Reclaim to BAYC wallet (gas only)'}
+                    </button>
+                  </div>
                 )}
                 {status.minted && (
                   <a className="claim-link-editor" href={editorUrl(status.tokenId)}>
@@ -407,27 +512,71 @@ export default function ClaimPage() {
                   <p className="claim-wallet-address">{shortenAddress(wallet)}</p>
                   {baycLoading ? (
                     <p className="claim-muted">Loading your BAYCs…</p>
-                  ) : unmintedBayc.length === 0 ? (
-                    <p className="claim-muted">No unclaimed AFAs found for BAYCs in this wallet.</p>
+                  ) : unmintedBayc.length === 0 && reclaimableBayc.length === 0 ? (
+                    <p className="claim-muted">No mint or reclaim actions available for BAYCs in this wallet.</p>
                   ) : (
-                    <ul className="claim-bayc-list">
-                      {unmintedBayc.map((id) => (
-                        <li key={id}>
-                          <label className="claim-bayc-item">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(id)}
-                              onChange={() => toggleSelect(id)}
-                            />
-                            <span>BAYC #{id}</span>
-                            <span className="claim-bayc-tag">Unminted AFA</span>
-                          </label>
-                          <button type="button" className="claim-mini-link" onClick={() => { setSearchInput(String(id)); loadStatus(id); }}>
-                            Preview
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    <>
+                      {unmintedBayc.length > 0 && (
+                        <>
+                          <p className="claim-muted claim-list-label">Mint with ETH or APE</p>
+                          <ul className="claim-bayc-list">
+                            {unmintedBayc.map((id) => (
+                              <li key={`mint-${id}`}>
+                                <label className="claim-bayc-item">
+                                  <input
+                                    type="checkbox"
+                                    checked={selected.has(id)}
+                                    onChange={() => toggleSelect(id)}
+                                  />
+                                  <span>BAYC #{id}</span>
+                                  <span className="claim-bayc-tag">Unminted AFA</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  className="claim-mini-link"
+                                  onClick={() => {
+                                    setSearchInput(String(id));
+                                    loadStatus(id);
+                                  }}
+                                >
+                                  Preview
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                      {reclaimableBayc.length > 0 && (
+                        <>
+                          <p className="claim-muted claim-list-label">Reclaim minted AFA (gas only)</p>
+                          <ul className="claim-bayc-list">
+                            {reclaimableBayc.map((id) => (
+                              <li key={`reclaim-${id}`}>
+                                <label className="claim-bayc-item">
+                                  <input
+                                    type="checkbox"
+                                    checked={reclaimSelected.has(id)}
+                                    onChange={() => toggleReclaimSelect(id)}
+                                  />
+                                  <span>BAYC #{id}</span>
+                                  <span className="claim-bayc-tag">Reclaimable</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  className="claim-mini-link"
+                                  onClick={() => {
+                                    setSearchInput(String(id));
+                                    loadStatus(id);
+                                  }}
+                                >
+                                  Preview
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -479,7 +628,6 @@ export default function ClaimPage() {
 
             <div className="claim-payment-tabs" role="tablist">
               {[
-                { key: PAYMENT.FREE, label: 'Free (BAYC holder)', sub: 'callToApe' },
                 { key: PAYMENT.ETH, label: 'Pay with ETH', sub: prices ? `${ethers.utils.formatEther(prices.priceEthWei)} each` : '…' },
                 { key: PAYMENT.APE, label: 'Pay with APE', sub: prices ? `${ethers.utils.formatUnits(prices.priceApeWei, 18)} each` : '…' },
               ].map((tab) => (
@@ -545,11 +693,10 @@ export default function ClaimPage() {
                   type="button"
                   className="claim-btn claim-btn-primary"
                   disabled={!signer || txPhase === 'signing' || txPhase === 'confirming'}
-                  onClick={executeClaim}
+                  onClick={executeMint}
                 >
                   {txPhase === 'signing' && 'Confirm in wallet…'}
                   {txPhase === 'confirming' && 'Confirming on-chain…'}
-                  {!txPhase && payment === PAYMENT.FREE && 'Claim Free'}
                   {!txPhase && payment === PAYMENT.ETH && 'Mint with ETH'}
                   {!txPhase && payment === PAYMENT.APE && 'Mint with APE'}
                 </button>
@@ -564,6 +711,35 @@ export default function ClaimPage() {
                 {mintedIds.length === 1 && (
                   <a href={editorUrl(mintedIds[0])}>Open AFA #{mintedIds[0]} in Editor →</a>
                 )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {wallet && reclaimSelectedList.length > 0 && (
+          <section className="claim-mint-panel claim-reclaim-panel">
+            <h3>Reclaim {reclaimSelectedList.length} Ape{reclaimSelectedList.length > 1 ? 's' : ''}</h3>
+            <p className="claim-muted claim-ids">IDs: {reclaimSelectedList.join(', ')}</p>
+            <p className="claim-muted">
+              <code>callToApe</code> sends each already-minted AFA to your BAYC wallet. You pay gas only.
+            </p>
+            <div className="claim-mint-actions">
+              <button
+                type="button"
+                className="claim-btn claim-btn-primary"
+                disabled={!signer || txPhase === 'signing' || txPhase === 'confirming'}
+                onClick={() => executeReclaim()}
+              >
+                {txPhase === 'signing' && 'Confirm in wallet…'}
+                {txPhase === 'confirming' && 'Confirming on-chain…'}
+                {!txPhase && 'Reclaim to BAYC wallet (gas only)'}
+              </button>
+            </div>
+            {txError && <p className="claim-alert" role="alert">{txError}</p>}
+            {txPhase === 'confirmed' && txHash && (
+              <div className="claim-success">
+                <p>Reclaim confirmed!</p>
+                <a href={etherscanTxUrl(txHash)} target="_blank" rel="noopener noreferrer">View on Etherscan</a>
               </div>
             )}
           </section>
