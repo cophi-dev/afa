@@ -119,7 +119,8 @@ export async function fetchComposed2dBlob({
   );
 }
 
-export function formatCgiButtonLabel({ cached, loading, generating }) {
+export function formatCgiButtonLabel({ cached, loading, generating, stage }) {
+  if (stage === 'compose') return 'Composing preview…';
   if (generating) return 'Rendering 3D…';
   if (loading) return 'Checking cache…';
   if (cached) return 'View 3D Render (cached · free)';
@@ -127,7 +128,8 @@ export function formatCgiButtonLabel({ cached, loading, generating }) {
 }
 
 /** Hero CTA primary row label (icon + badge carry cache/quota cues). */
-export function formatCgiHeroPrimaryLabel({ cached, loading, generating }) {
+export function formatCgiHeroPrimaryLabel({ cached, loading, generating, stage }) {
+  if (stage === 'compose') return 'Composing preview…';
   if (generating) return 'Rendering 3D…';
   if (loading) return 'Checking cache…';
   if (cached) return 'View 3D Render';
@@ -253,11 +255,17 @@ export async function fetchCinemaCgiQuota() {
   return data.quota || null;
 }
 
+export async function blobFromCgiImageUrl(imageUrl, mimeType = 'image/png') {
+  const imgRes = await fetch(imageUrl);
+  if (!imgRes.ok) throw new Error('Missing generated image');
+  return new Blob([await imgRes.blob()], {
+    type: mimeType || imgRes.headers.get('content-type') || 'image/png',
+  });
+}
+
 async function blobFromApiPayload(data) {
   if (data.imageUrl) {
-    const imgRes = await fetch(data.imageUrl);
-    if (!imgRes.ok) throw new Error('Missing generated image');
-    return new Blob([await imgRes.blob()], { type: data.mimeType || imgRes.headers.get('content-type') || 'image/png' });
+    return blobFromCgiImageUrl(data.imageUrl, data.mimeType);
   }
   if (!data.image) {
     throw new Error('Missing generated image');

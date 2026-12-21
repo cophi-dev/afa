@@ -22,6 +22,10 @@ const {
   DEFAULT_IP_DAILY_MAX,
   readRateLimitConfig,
   CINEMA_CGI_PROMPT,
+  getGeminiDiagnostics,
+  isHardBlockedGeminiResponse,
+  isRetryableGeminiError,
+  extractGeminiImage,
 } = require('../../lib/vinylToy');
 
 const BASE = Date.parse('2026-01-01T12:00:00.000Z');
@@ -85,6 +89,43 @@ describe('vinylToy lib', () => {
     const blocked = tryConsumeGenerationSlot(ip, { nowMs: BASE, config: testConfig });
     expect(blocked.allowed).toBe(false);
     expect(blocked.reason).toBe('user_daily_limit');
+  });
+
+  it('classifies Gemini safety blocks as non-retryable', () => {
+    const blocked = {
+      promptFeedback: { blockReason: 'SAFETY' },
+      candidates: [],
+    };
+    expect(isHardBlockedGeminiResponse(blocked)).toBe(true);
+    const err = new Error('gemini_no_candidates');
+    err.status = 502;
+    expect(isRetryableGeminiError(err, blocked)).toBe(false);
+  });
+
+  it('treats transient empty-image and 503 responses as retryable', () => {
+    const empty = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'no img' }] } }] };
+    const err = new Error('gemini_no_image');
+    err.status = 502;
+    expect(isRetryableGeminiError(err, empty)).toBe(true);
+    const httpErr = new Error('gemini_http_503:overloaded');
+    httpErr.status = 503;
+    expect(isRetryableGeminiError(httpErr, null)).toBe(true);
+    const rateErr = new Error('gemini_http_429:rate');
+    rateErr.status = 429;
+    expect(isRetryableGeminiError(rateErr, null)).toBe(false);
+  });
+
+  it('extracts finishReason and blockReason diagnostics', () => {
+    const json = {
+      promptFeedback: { blockReason: 'OTHER' },
+      candidates: [{ finishReason: 'SAFETY', content: { parts: [] } }],
+    };
+    expect(getGeminiDiagnostics(json)).toMatchObject({
+      finishReason: 'SAFETY',
+      blockReason: 'OTHER',
+      candidateCount: 1,
+    });
+    expect(extractGeminiImage(json).error).toBe('gemini_no_image');
   });
 
   it('does not consume quota when serving a cached result (handler ordering)', () => {

@@ -8,7 +8,9 @@ const {
   readMemoryLookCache,
   writeMemoryLookCache,
   parseImagePayload,
-  callGeminiImageTransform,
+  callGeminiImageTransformWithRetry,
+  DEFAULT_GEMINI_DEADLINE_MS,
+  getGeminiDiagnostics,
 } = require('../lib/vinylToy');
 
 const {
@@ -26,11 +28,24 @@ const {
 const {
   readCachedLookRender,
   persistLookRender,
-  fetchImageBase64FromUrl,
   isBlobConfigured,
 } = require('../lib/cgiBlobStore');
 
-const UPSTREAM_TIMEOUT_MS = 90000;
+/** Slightly above Gemini retry deadline so the handler can return a JSON 504 before Vercel hard-kills at 60s. */
+const HANDLER_ABORT_MS = DEFAULT_GEMINI_DEADLINE_MS + 5000;
+
+function scheduleBackground(task) {
+  try {
+    const { waitUntil } = require('@vercel/functions');
+    if (typeof waitUntil === 'function') {
+      waitUntil(task);
+      return true;
+    }
+  } catch (e) {
+    // @vercel/functions optional in local dev
+  }
+  return false;
+}
 
 function noStore(res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -167,19 +182,13 @@ module.exports = async (req, res) => {
 
   const blobHit = await readCachedLookRender(parsed.lookKey);
   if (blobHit && blobHit.imageUrl) {
-    try {
-      const fetched = await fetchImageBase64FromUrl(blobHit.imageUrl);
-      writeMemoryLookCache(parsed.lookKey, fetched.mimeType, fetched.imageBase64);
-      return respondWithCachedRender(res, {
-        mimeType: fetched.mimeType,
-        imageBase64: fetched.imageBase64,
-        imageUrl: blobHit.imageUrl,
-        quota: quotaBefore,
-        issuedCookie,
-      });
-    } catch (e) {
-      console.warn('vinyl-toy blob cache read failed, continuing to generate', parsed.lookKey, e.message);
-    }
+    return respondWithCachedRender(res, {
+      mimeType: 'image/png',
+      imageUrl: blobHit.imageUrl,
+      cachedNote: 'cached — didn\'t use a render',
+      quota: quotaBefore,
+      issuedCookie,
+    });
   }
 
   const memoryHit = readMemoryLookCache(parsed.lookKey);
@@ -229,16 +238,17 @@ module.exports = async (req, res) => {
   const inputBase64 = parsed.buffer.toString('base64');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), HANDLER_ABORT_MS);
 
   try {
-    const result = await callGeminiImageTransform({
+    const result = await callGeminiImageTransformWithRetry({
       apiKey,
       model,
       prompt,
       mimeType: parsed.mimeType,
       imageBase64: inputBase64,
       signal: controller.signal,
+      deadlineMs: DEFAULT_GEMINI_DEADLINE_MS,
     });
 
     const consumedUser = await tryConsumeUserQuota(visitorKey, quotaOpts);
@@ -249,16 +259,25 @@ module.exports = async (req, res) => {
     writeMemoryLookCache(parsed.lookKey, result.mimeType, result.imageBase64);
 
     let imageUrl;
-    try {
-      const stored = await persistLookRender(parsed.lookKey, outBuffer, {
-        apeId: parsed.apeId,
-        overlays: parsed.overlays,
-        promptVersion: PROMPT_VERSION,
-        createdAt: new Date().toISOString(),
-      });
-      if (stored && stored.imageUrl) imageUrl = stored.imageUrl;
-    } catch (blobErr) {
-      console.error('Cinema CGI blob persist failed', parsed.lookKey, blobErr.message);
+    const persistPayload = {
+      apeId: parsed.apeId,
+      overlays: parsed.overlays,
+      promptVersion: PROMPT_VERSION,
+      createdAt: new Date().toISOString(),
+    };
+    const persistPromise = persistLookRender(parsed.lookKey, outBuffer, persistPayload);
+    const backgroundPersist = scheduleBackground(
+      persistPromise.catch((blobErr) => {
+        console.error('Cinema CGI blob persist failed (background)', parsed.lookKey, blobErr.message);
+      }),
+    );
+    if (!backgroundPersist) {
+      try {
+        const stored = await persistPromise;
+        if (stored && stored.imageUrl) imageUrl = stored.imageUrl;
+      } catch (blobErr) {
+        console.error('Cinema CGI blob persist failed', parsed.lookKey, blobErr.message);
+      }
     }
 
     noStore(res);
@@ -274,7 +293,17 @@ module.exports = async (req, res) => {
       quota: quotaJson(quotaAfter),
     });
   } catch (error) {
-    console.error('vinyl-toy generation failed', getClientIp(req), String(error && error.message));
+    const diagnostics = (error && error.diagnostics) || getGeminiDiagnostics(error && error.geminiResponse);
+    console.error('vinyl-toy generation failed', {
+      ip: getClientIp(req),
+      message: error && error.message,
+      status: error && error.status,
+      attempts: error && error.attempts,
+      attempt: error && error.attempt,
+      totalElapsedMs: error && error.totalElapsedMs,
+      finishReason: diagnostics.finishReason,
+      blockReason: diagnostics.blockReason,
+    });
     noStore(res);
     maybeSetVisitorCookie(res, issuedCookie);
     attachQuotaHeaders(res, quotaBefore);

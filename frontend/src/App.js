@@ -23,6 +23,7 @@ import {
     fetchComposed2dBlob,
     fetchCinemaCgiQuota,
     fetchRender3dCacheStatus,
+    blobFromCgiImageUrl,
     formatCgiHeroBadge,
     formatCgiHeroMetaLine,
     formatCgiHeroPrimaryLabel,
@@ -710,6 +711,7 @@ function App() {
     const [downloaded, setDownloaded] = useState(false);
     const [vinylToyUrl, setVinylToyUrl] = useState('');
     const [vinylToyLoading, setVinylToyLoading] = useState(false);
+    const [vinylToyStage, setVinylToyStage] = useState('');
     const [vinylView, setVinylView] = useState('2d');
     const [vinylToyError, setVinylToyError] = useState('');
     const recentCreations = useRecentCreations();
@@ -1664,7 +1666,23 @@ function App() {
         setVinylToyError('');
         setCgiCacheNote('');
         setVinylToyLoading(true);
+        setVinylToyStage('');
         try {
+            if (comboCached && cgiCachedImageUrl) {
+                setVinylToyStage('load');
+                const cachedBlob = await blobFromCgiImageUrl(cgiCachedImageUrl);
+                if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {
+                    URL.revokeObjectURL(vinylToyUrlRef.current);
+                }
+                const nextUrl = URL.createObjectURL(cachedBlob);
+                vinylToyUrlRef.current = nextUrl;
+                vinylLookFingerprintRef.current = vinylLookFingerprint;
+                setVinylToyUrl(nextUrl);
+                setVinylView('vinyl');
+                setCgiCacheNote('cached — didn\'t use a render');
+                return;
+            }
+            setVinylToyStage('compose');
             const composedBlob = await fetchComposed2dBlob({
                 tokenId,
                 previewOnly,
@@ -1695,6 +1713,7 @@ function App() {
                 eyesAsset,
                 clubAsset,
             });
+            setVinylToyStage('render');
             const { blob, cached, cacheNote, quota } = await requestVinylToyTransform(sourceBlob, {
                 apeId: tokenId,
                 overlays,
@@ -1724,6 +1743,7 @@ function App() {
             setVinylToyError(message);
         } finally {
             setVinylToyLoading(false);
+            setVinylToyStage('');
         }
     };
 
@@ -1939,6 +1959,7 @@ function App() {
     cached: cgiComboCachedKnown,
     loading: cgiCacheCheckPending,
     generating: vinylToyLoading,
+    stage: vinylToyStage,
   });
   const cgiHeroBadge = formatCgiHeroBadge({
     cached: cgiComboCachedKnown,
@@ -2070,7 +2091,15 @@ function App() {
                   <div className="loader-progress" aria-hidden="true">
                     <span />
                   </div>
-                  <span>{vinylToyLoadingUi ? 'Rendering Cinema CGI…' : loaderMessage}</span>
+                  <span>{
+                    vinylToyLoadingUi
+                      ? (vinylToyStage === 'compose'
+                        ? 'Composing preview…'
+                        : vinylToyStage === 'load'
+                          ? 'Loading cached 3D…'
+                          : 'Rendering Cinema CGI…')
+                      : loaderMessage
+                  }</span>
                 </div>
               )}
             </div>
