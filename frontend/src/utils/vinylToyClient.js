@@ -126,6 +126,41 @@ export function formatCgiButtonLabel({ cached, loading, generating }) {
   return 'Generate 3D';
 }
 
+/** Hero CTA primary row label (icon + badge carry cache/quota cues). */
+export function formatCgiHeroPrimaryLabel({ cached, loading, generating }) {
+  if (generating) return 'Rendering 3D…';
+  if (loading) return 'Checking cache…';
+  if (cached) return 'View 3D Render';
+  return 'Create 3D Render';
+}
+
+export function formatCgiHeroBadge({ cached, quota, loading, generating }) {
+  if (loading || generating) return null;
+  if (cached) return 'FREE · CACHED';
+  if (!quota || typeof quota.remaining !== 'number') return null;
+  const remaining = Math.max(0, quota.remaining);
+  return `${remaining} LEFT`;
+}
+
+/** Single compact caption under the hero 3D button. */
+export function formatCgiHeroMetaLine({ cached, quota, cacheCheckDone, cacheNote }) {
+  if (cacheNote) return cacheNote;
+  if (!cacheCheckDone || !quota || typeof quota.limit !== 'number') return null;
+  const remaining = Math.max(0, quota.remaining != null ? quota.remaining : 0);
+  const limit = quota.limit;
+  const quotaPart = `${remaining} / ${limit} fresh renders left today`;
+  if (cached) {
+    return `Instant load · doesn't use daily quota · ${quotaPart}`;
+  }
+  if (remaining <= 0) {
+    const resetLabel = formatResetCountdown(quota.resetAt);
+    return resetLabel
+      ? `0 / ${limit} fresh renders left today — resets in ${resetLabel}`
+      : `0 / ${limit} fresh renders left today — resets at midnight UTC`;
+  }
+  return quotaPart;
+}
+
 export function formatCgiUnlockHint({ cached, quota, cacheCheckDone }) {
   if (!cacheCheckDone) return null;
   if (cached) {

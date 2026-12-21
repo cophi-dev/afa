@@ -1,6 +1,9 @@
 import {
   buildLookFingerprint,
   formatCgiButtonLabel,
+  formatCgiHeroBadge,
+  formatCgiHeroMetaLine,
+  formatCgiHeroPrimaryLabel,
   formatCgiQuotaLabel,
   formatCgiUnlockHint,
   formatVinylToyClientError,
@@ -145,6 +148,25 @@ describe('vinylToyClient', () => {
     expect(formatCgiQuotaLabel({ limit: 2, remaining: 0, resetAt: new Date(BASE + 3600000).toISOString() })).toContain('0 / 2');
     expect(formatCgiButtonLabel({ cached: true, loading: false, generating: false })).toContain('cached');
     expect(formatCgiUnlockHint({ cached: false, quota: { limit: 2, remaining: 2 }, cacheCheckDone: true })).toContain("hasn't been rendered");
+  });
+
+  it('formats hero 3D CTA label, badge, and meta line', () => {
+    expect(formatCgiHeroPrimaryLabel({ cached: true, loading: false, generating: false })).toBe('View 3D Render');
+    expect(formatCgiHeroPrimaryLabel({ cached: false, loading: false, generating: false })).toBe('Create 3D Render');
+    expect(formatCgiHeroBadge({ cached: true, quota: { remaining: 2 }, loading: false, generating: false })).toBe('FREE · CACHED');
+    expect(formatCgiHeroBadge({ cached: false, quota: { remaining: 2 }, loading: false, generating: false })).toBe('2 LEFT');
+    expect(formatCgiHeroMetaLine({
+      cached: true,
+      quota: { limit: 2, remaining: 2 },
+      cacheCheckDone: true,
+      cacheNote: '',
+    })).toContain("doesn't use daily quota");
+    expect(formatCgiHeroMetaLine({
+      cached: false,
+      quota: { limit: 2, remaining: 2 },
+      cacheCheckDone: true,
+      cacheNote: '',
+    })).toBe('2 / 2 fresh renders left today');
   });
 
   it('formats rate-limit errors for the UI', () => {

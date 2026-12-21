@@ -21,9 +21,9 @@ import {
     fetchComposed2dBlob,
     fetchCinemaCgiQuota,
     fetchRender3dCacheStatus,
-    formatCgiButtonLabel,
-    formatCgiQuotaLabel,
-    formatCgiUnlockHint,
+    formatCgiHeroBadge,
+    formatCgiHeroMetaLine,
+    formatCgiHeroPrimaryLabel,
     overlaysFromLook,
     requestVinylToyTransform,
 } from './utils/vinylToyClient';
@@ -1881,21 +1881,24 @@ function App() {
   const displayImageUrl = showingVinylToy ? vinylToyUrl : currentImageUrl;
   const vinylToyLoadingUi = VINYL_TOY_UI_ENABLED && vinylToyLoading;
   const cgiComboCachedKnown = cgiComboCached === true;
-  const cgiQuotaLabel = VINYL_TOY_UI_ENABLED
-    ? formatCgiQuotaLabel(cgiQuota, { cached: cgiComboCachedKnown })
-    : null;
-  const cgiUnlockHint = VINYL_TOY_UI_ENABLED
-    ? formatCgiUnlockHint({
-      cached: cgiComboCachedKnown,
-      quota: cgiQuota,
-      cacheCheckDone: cgiComboCached !== null && !cgiCacheCheckLoading,
-    })
-    : null;
   const cgiQuotaExhausted = Boolean(cgiQuota && cgiQuota.remaining <= 0 && !cgiComboCachedKnown);
-  const cgiButtonLabel = formatCgiButtonLabel({
+  const cgiCacheCheckPending = cgiCacheCheckLoading && cgiComboCached === null;
+  const cgiHeroPrimaryLabel = formatCgiHeroPrimaryLabel({
     cached: cgiComboCachedKnown,
-    loading: cgiCacheCheckLoading && cgiComboCached === null,
+    loading: cgiCacheCheckPending,
     generating: vinylToyLoading,
+  });
+  const cgiHeroBadge = formatCgiHeroBadge({
+    cached: cgiComboCachedKnown,
+    quota: cgiQuota,
+    loading: cgiCacheCheckPending,
+    generating: vinylToyLoading,
+  });
+  const cgiHeroMetaLine = formatCgiHeroMetaLine({
+    cached: cgiComboCachedKnown,
+    quota: cgiQuota,
+    cacheCheckDone: cgiComboCached !== null && !cgiCacheCheckLoading,
+    cacheNote: cgiCacheNote,
   });
 
   const traitEditorEnabled = Boolean(tokenId) && !previewOnly && !isCheckingMint;
@@ -2039,34 +2042,57 @@ function App() {
           {tokenId && isCheckingMint && (
             <p className="mint-status-check" role="status" aria-live="polite">Checking mint status…</p>
           )}
+          {tokenId && !previewOnly && VINYL_TOY_UI_ENABLED && (
+            <div className="preview-cgi-hero">
+              <button
+                type="button"
+                className={`preview-vinyl-toy preview-vinyl-toy--hero${cgiComboCachedKnown ? ' is-cached-free' : ''}${cgiQuotaExhausted ? ' is-quota-exhausted' : ''}${vinylToyLoading ? ' is-generating' : ''}${cgiCacheCheckPending ? ' is-cache-check' : ''}`}
+                onClick={handleGenerateVinylToy}
+                disabled={!previewActionsReady || vinylToyLoading || cgiQuotaExhausted}
+                aria-busy={vinylToyLoading || cgiCacheCheckPending || undefined}
+                title={cgiComboCachedKnown
+                  ? 'Load the saved Cinema CGI for this exact combo (free)'
+                  : (cgiQuotaExhausted
+                    ? 'No free renders left today for new combos (midnight UTC)'
+                    : 'Feature-film CGI portrait (v7.2)')}
+              >
+                <span className="preview-vinyl-toy__row">
+                  <svg className="preview-vinyl-toy__icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path
+                      d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8L12 3.5Z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.65"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M12 3.5v17M4.5 8l7.5 4.5M19.5 8 12 12.5M4.5 16l7.5-4.5M19.5 16 12 11.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      opacity="0.85"
+                    />
+                  </svg>
+                  <span className="preview-vinyl-toy__label">{cgiHeroPrimaryLabel}</span>
+                  {cgiHeroBadge && (
+                    <span className="preview-vinyl-toy__badge">{cgiHeroBadge}</span>
+                  )}
+                </span>
+                {(vinylToyLoading || cgiCacheCheckPending) && (
+                  <span className="preview-vinyl-toy__loading-bar" aria-hidden="true" />
+                )}
+              </button>
+              {cgiHeroMetaLine && (
+                <p className="preview-cgi-hero-meta" aria-live="polite">{cgiHeroMetaLine}</p>
+              )}
+              {vinylToyError && (
+                <p className="vinyl-toy-error vinyl-toy-error--hero" role="alert">{vinylToyError}</p>
+              )}
+            </div>
+          )}
           {tokenId && !previewOnly && (
             <div className={`preview-actions${VINYL_TOY_UI_ENABLED ? ' preview-actions--vinyl-enabled' : ''}`}>
-              {VINYL_TOY_UI_ENABLED && (
-                <div className="preview-cgi-wrap">
-                  <button
-                    type="button"
-                    className={`preview-vinyl-toy${cgiComboCachedKnown ? ' is-cached-free' : ''}${cgiQuotaExhausted ? ' is-quota-exhausted' : ''}`}
-                    onClick={handleGenerateVinylToy}
-                    disabled={!previewActionsReady || vinylToyLoading || cgiQuotaExhausted}
-                    title={cgiComboCachedKnown
-                      ? 'Load the saved Cinema CGI for this exact combo (free)'
-                      : (cgiQuotaExhausted
-                        ? 'No free renders left today for new combos (midnight UTC)'
-                        : 'Feature-film CGI portrait (v7.2)')}
-                  >
-                    {cgiButtonLabel}
-                  </button>
-                  {cgiUnlockHint && (
-                    <p className="cgi-unlock-hint" aria-live="polite">{cgiUnlockHint}</p>
-                  )}
-                  {cgiQuotaLabel && (
-                    <p className="cgi-quota-indicator" aria-live="polite">{cgiQuotaLabel}</p>
-                  )}
-                  {cgiCacheNote && (
-                    <p className="cgi-cache-note" aria-live="polite">{cgiCacheNote}</p>
-                  )}
-                </div>
-              )}
               {VINYL_TOY_UI_ENABLED && vinylToyUrl && !vinylToyStale && (
                 <div className="preview-view-toggle" role="group" aria-label="Preview mode">
                   <button
@@ -2133,9 +2159,6 @@ function App() {
                 </p>
               )}
               </div>
-              {VINYL_TOY_UI_ENABLED && vinylToyError && (
-                <p className="vinyl-toy-error" role="alert">{vinylToyError}</p>
-              )}
             </div>
           )}
 
