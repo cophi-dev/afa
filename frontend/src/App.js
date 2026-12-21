@@ -1218,7 +1218,7 @@ function App() {
         if (tokenId) {
             fetchAsset(tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset);
         }
-    }, [tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset, fetchAsset, apefest]);
+    }, [tokenId, previewOnly, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset, fetchAsset, apefest]);
     
     
     const handleSecondAssetChange = event => {
@@ -1337,11 +1337,13 @@ function App() {
         setTokenInput(value);
         resetTraitSelections();
         setDownloaded(false);
-        previewOnlyRef.current = true;
-        setPreviewOnly(true);
-        setTokenId(value);
 
         const minted = await verifyTokenMinted(value);
+        // Apply token + preview mode together after mint is known so the asset effect runs
+        // once with the correct endpoint (get-asset vs get-asset-preview).
+        previewOnlyRef.current = !minted;
+        setPreviewOnly(!minted);
+        setTokenId(value);
         setIsCheckingMint(false);
 
         if (!minted) {
@@ -1350,8 +1352,6 @@ function App() {
             return { ok: true, minted: false };
         }
 
-        previewOnlyRef.current = false;
-        setPreviewOnly(false);
         setSyncPendingTokenId('');
         setShowSuggestions(false);
         track('ape_select', 'minted');
