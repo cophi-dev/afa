@@ -108,6 +108,7 @@ module.exports = {
   BLOB_PREFIX,
   isBlobConfigured,
   blobPathForLookKey,
+  metaPathForLookKey,
   readCachedLookRender,
   persistLookRender,
   fetchImageBase64FromUrl,

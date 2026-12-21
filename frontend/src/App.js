@@ -14,7 +14,10 @@ import {
     buildLookFingerprint,
     fetchComposed2dBlob,
     fetchCinemaCgiQuota,
+    fetchRender3dCacheStatus,
+    formatCgiButtonLabel,
     formatCgiQuotaLabel,
+    formatCgiUnlockHint,
     overlaysFromLook,
     requestVinylToyTransform,
 } from './utils/vinylToyClient';
@@ -714,6 +717,8 @@ function App() {
     const [vinylToyError, setVinylToyError] = useState('');
     const [cgiQuota, setCgiQuota] = useState(null);
     const [cgiCacheNote, setCgiCacheNote] = useState('');
+    const [cgiComboCached, setCgiComboCached] = useState(null);
+    const [cgiCacheCheckLoading, setCgiCacheCheckLoading] = useState(false);
     const vinylToyUrlRef = useRef('');
     const vinylLookFingerprintRef = useRef('');
     // ApeFest look: minted apes only (unminted stay server-side blurred, no sharp pixels reach the browser).
@@ -752,7 +757,39 @@ function App() {
     useEffect(() => {
         clearVinylPreview();
         setCgiCacheNote('');
+        setCgiComboCached(null);
     }, [tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset, clearVinylPreview]);
+
+    useEffect(() => {
+        if (!VINYL_TOY_UI_ENABLED || !tokenId) return undefined;
+        const controller = new AbortController();
+        setCgiCacheCheckLoading(true);
+        const overlays = overlaysFromLook({
+            selectedAsset,
+            secondAsset,
+            thirdAsset,
+            mouthAsset,
+            hatAsset,
+            eyesAsset,
+            clubAsset,
+        });
+        fetchRender3dCacheStatus({ apeId: tokenId, overlays, signal: controller.signal })
+            .then((status) => setCgiComboCached(status.cached))
+            .catch((e) => {
+                if (e.name !== 'AbortError') setCgiComboCached(false);
+            })
+            .finally(() => setCgiCacheCheckLoading(false));
+        return () => controller.abort();
+    }, [
+        tokenId,
+        selectedAsset,
+        secondAsset,
+        thirdAsset,
+        mouthAsset,
+        hatAsset,
+        eyesAsset,
+        clubAsset,
+    ]);
 
     useEffect(() => {
         if (!VINYL_TOY_UI_ENABLED) return undefined;
@@ -1564,6 +1601,8 @@ function App() {
 
     const handleGenerateVinylToy = async () => {
         if (!tokenId || !previewActionsReady || vinylToyLoading) return;
+        const comboCached = Boolean(cgiComboCached);
+        if (!comboCached && cgiQuota && cgiQuota.remaining <= 0) return;
         track('vinyl_toy', 'generate');
         setVinylToyError('');
         setCgiCacheNote('');
@@ -1604,6 +1643,7 @@ function App() {
                 overlays,
             });
             if (quota) setCgiQuota(quota);
+            if (cached) setCgiComboCached(true);
             if (cached && cacheNote) setCgiCacheNote(cacheNote);
             if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {
                 URL.revokeObjectURL(vinylToyUrlRef.current);
@@ -1835,8 +1875,23 @@ function App() {
   const showingVinylToy = VINYL_TOY_UI_ENABLED && vinylView === 'vinyl' && vinylToyUrl && !vinylToyStale;
   const displayImageUrl = showingVinylToy ? vinylToyUrl : currentImageUrl;
   const vinylToyLoadingUi = VINYL_TOY_UI_ENABLED && vinylToyLoading;
-  const cgiQuotaLabel = VINYL_TOY_UI_ENABLED ? formatCgiQuotaLabel(cgiQuota) : null;
-  const cgiQuotaExhausted = Boolean(cgiQuota && cgiQuota.remaining <= 0);
+  const cgiComboCachedKnown = cgiComboCached === true;
+  const cgiQuotaLabel = VINYL_TOY_UI_ENABLED
+    ? formatCgiQuotaLabel(cgiQuota, { cached: cgiComboCachedKnown })
+    : null;
+  const cgiUnlockHint = VINYL_TOY_UI_ENABLED
+    ? formatCgiUnlockHint({
+      cached: cgiComboCachedKnown,
+      quota: cgiQuota,
+      cacheCheckDone: cgiComboCached !== null && !cgiCacheCheckLoading,
+    })
+    : null;
+  const cgiQuotaExhausted = Boolean(cgiQuota && cgiQuota.remaining <= 0 && !cgiComboCachedKnown);
+  const cgiButtonLabel = formatCgiButtonLabel({
+    cached: cgiComboCachedKnown,
+    loading: cgiCacheCheckLoading && cgiComboCached === null,
+    generating: vinylToyLoading,
+  });
 
   const appClassName = `App ${vegasButtonClicked ? 'vegas-glamour' : ''} ${tokenId ? 'has-token' : ''} ${apefestActive ? 'apefest-mode' : ''} ${previewOnly ? 'is-unminted' : ''}`;
 
@@ -1992,15 +2047,20 @@ function App() {
                 <div className="preview-cgi-wrap">
                   <button
                     type="button"
-                    className={`preview-vinyl-toy${cgiQuotaExhausted ? ' is-quota-exhausted' : ''}`}
+                    className={`preview-vinyl-toy${cgiComboCachedKnown ? ' is-cached-free' : ''}${cgiQuotaExhausted ? ' is-quota-exhausted' : ''}`}
                     onClick={handleGenerateVinylToy}
-                    disabled={!previewActionsReady || vinylToyLoading}
-                    title={cgiQuotaExhausted
-                      ? 'No free renders left today (midnight UTC reset). Tap to load a cached CGI if one exists.'
-                      : 'Feature-film CGI portrait (v7.2)'}
+                    disabled={!previewActionsReady || vinylToyLoading || cgiQuotaExhausted}
+                    title={cgiComboCachedKnown
+                      ? 'Load the saved Cinema CGI for this exact combo (free)'
+                      : (cgiQuotaExhausted
+                        ? 'No free renders left today for new combos (midnight UTC)'
+                        : 'Feature-film CGI portrait (v7.2)')}
                   >
-                    {vinylToyLoading ? 'Rendering CGI…' : 'Cinema CGI'}
+                    {cgiButtonLabel}
                   </button>
+                  {cgiUnlockHint && (
+                    <p className="cgi-unlock-hint" aria-live="polite">{cgiUnlockHint}</p>
+                  )}
                   {cgiQuotaLabel && (
                     <p className="cgi-quota-indicator" aria-live="polite">{cgiQuotaLabel}</p>
                   )}

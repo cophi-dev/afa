@@ -18,6 +18,8 @@ const {
   quotaHmacSecret,
   getUserQuotaState,
   tryConsumeUserQuota,
+  getGlobalRenderQuotaState,
+  tryConsumeGlobalRenderQuota,
   appendVisitorCookie,
 } = require('../lib/cgiQuota');
 
@@ -69,17 +71,29 @@ function maybeSetVisitorCookie(res, issuedCookie) {
   if (issuedCookie) appendVisitorCookie(res, issuedCookie);
 }
 
-function sendRateLimitResponse(res, denial) {
+function globalQuotaJson(globalQuota) {
+  if (!globalQuota) return undefined;
+  return {
+    limit: globalQuota.limit,
+    remaining: globalQuota.remaining,
+    used: globalQuota.used,
+    resetAt: globalQuota.resetAt,
+  };
+}
+
+function sendRateLimitResponse(res, denial, extra = {}) {
   noStore(res);
   if (denial.retryAfterSec) res.setHeader('Retry-After', String(denial.retryAfterSec));
   attachQuotaHeaders(res, denial);
+  const message = denial.message || formatRateLimitMessage(denial);
   return res.status(429).json({
     error: 'rate_limited',
     reason: denial.reason || 'user_daily_limit',
-    message: formatRateLimitMessage(denial),
+    message,
     retryAfterSec: denial.retryAfterSec || undefined,
     resetAt: denial.resetAt,
-    quota: quotaJson(denial),
+    quota: quotaJson(denial.limit != null && denial.remaining != null ? denial : extra.quota),
+    globalQuota: globalQuotaJson(extra.globalQuota),
   });
 }
 
@@ -192,9 +206,21 @@ module.exports = async (req, res) => {
     return sendRateLimitResponse(res, {
       allowed: false,
       reason: 'user_daily_limit',
+      message: `You've used your ${quotaBefore.limit} free Cinema CGI renders for today. Resets at midnight UTC.`,
       ...quotaBefore,
       retryAfterSec: quotaBefore.retryAfterSec,
-    });
+    }, { quota: quotaBefore });
+  }
+
+  const globalBefore = await getGlobalRenderQuotaState();
+  if (globalBefore.remaining <= 0) {
+    return sendRateLimitResponse(res, {
+      allowed: false,
+      reason: 'render_global_daily_limit',
+      message: 'Daily 3D render pool is full for today — cached renders are still free, fresh renders reset tomorrow!',
+      ...globalBefore,
+      retryAfterSec: globalBefore.retryAfterSec,
+    }, { quota: quotaBefore, globalQuota: globalBefore });
   }
 
   const model = (process.env.GEMINI_IMAGE_MODEL || DEFAULT_GEMINI_IMAGE_MODEL).trim();
@@ -214,8 +240,9 @@ module.exports = async (req, res) => {
       signal: controller.signal,
     });
 
-    const consumed = await tryConsumeUserQuota(visitorKey);
-    const quotaAfter = consumed.allowed ? consumed : await getUserQuotaState(visitorKey);
+    const consumedUser = await tryConsumeUserQuota(visitorKey);
+    const consumedGlobal = await tryConsumeGlobalRenderQuota();
+    const quotaAfter = consumedUser.allowed ? consumedUser : await getUserQuotaState(visitorKey);
 
     const outBuffer = Buffer.from(result.imageBase64, 'base64');
     writeMemoryLookCache(parsed.lookKey, result.mimeType, result.imageBase64);

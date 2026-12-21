@@ -226,6 +226,10 @@ async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, image
 function formatRateLimitMessage(denial) {
   if (!denial || denial.allowed !== false) return '';
   if (denial.message) return denial.message;
+  if (denial.reason === 'render_global_daily_limit') {
+    return denial.message
+      || 'Daily 3D render pool is full for today — cached renders are still free, fresh renders reset tomorrow!';
+  }
   if (denial.reason === 'user_daily_limit') {
     const reset = denial.resetAt ? ` Resets ${denial.resetAt} (midnight UTC).` : ' Resets at midnight UTC.';
     return `Daily Cinema CGI render limit reached.${reset}`;

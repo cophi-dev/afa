@@ -27,6 +27,7 @@
     "build": "react-scripts build",
     "build:local": "env-cmd -f .env.production react-scripts build",
     "generate-favicon": "node scripts/generate-favicon.mjs",
+    "seed-3d-cache": "node scripts/seed-3d-cache.mjs",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },

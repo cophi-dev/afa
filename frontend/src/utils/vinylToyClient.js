@@ -119,17 +119,37 @@ export async function fetchComposed2dBlob({
   );
 }
 
-export function formatCgiQuotaLabel(quota) {
+export function formatCgiButtonLabel({ cached, loading, generating }) {
+  if (generating) return 'Rendering 3D…';
+  if (loading) return 'Checking cache…';
+  if (cached) return 'View 3D Render (cached · free)';
+  return 'Generate 3D';
+}
+
+export function formatCgiUnlockHint({ cached, quota, cacheCheckDone }) {
+  if (!cacheCheckDone) return null;
+  if (cached) {
+    return 'Instant load — does not use your daily renders.';
+  }
+  const remaining = quota && quota.remaining != null ? Math.max(0, quota.remaining) : 0;
+  const limit = quota && quota.limit != null ? quota.limit : 2;
+  return `This combo hasn't been rendered yet — use 1 of your daily renders to unlock it (${remaining}/${limit} left today)`;
+}
+
+export function formatCgiQuotaLabel(quota, { cached } = {}) {
   if (!quota || typeof quota.limit !== 'number') return null;
   const remaining = Math.max(0, quota.remaining != null ? quota.remaining : 0);
   const limit = quota.limit;
+  if (cached) {
+    return `Cached · free — ${remaining} / ${limit} renders left for new combos today`;
+  }
   if (remaining <= 0) {
     const resetLabel = formatResetCountdown(quota.resetAt);
     return resetLabel
       ? `0 / ${limit} free renders left today — resets in ${resetLabel}`
       : `0 / ${limit} free renders left today — resets at midnight UTC`;
   }
-  return `${remaining} / ${limit} free Cinema CGI renders left today`;
+  return `${remaining} / ${limit} free renders left today`;
 }
 
 export function formatResetCountdown(resetAtIso) {
@@ -141,8 +161,37 @@ export function formatResetCountdown(resetAtIso) {
   return `${hours}h`;
 }
 
+export async function fetchRender3dCacheStatus({ apeId, overlays, signal } = {}) {
+  if (apeId == null || !String(apeId).trim()) {
+    return { cached: false, lookKey: null };
+  }
+  const params = new URLSearchParams({ apeId: String(apeId) });
+  const list = (overlays || []).map((v) => String(v).trim()).filter(Boolean);
+  if (list.length) params.set('overlays', list.join(','));
+  const response = await fetch(`/api/render-3d?${params.toString()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    credentials: 'same-origin',
+    signal,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || `HTTP ${response.status}`);
+  }
+  return {
+    cached: Boolean(data.cached),
+    lookKey: data.lookKey || null,
+    free: Boolean(data.free),
+    imageUrl: data.imageUrl || null,
+  };
+}
+
 export function formatVinylToyClientError(data = {}) {
   if (data.message) return data.message;
+  if (data.reason === 'render_global_daily_limit') {
+    return data.message
+      || 'Daily 3D render pool is full for today — cached renders are still free, fresh renders reset tomorrow!';
+  }
   if (data.reason === 'user_daily_limit' || data.reason === 'global_daily_limit' || data.reason === 'ip_daily_limit') {
     const reset = data.resetAt || data.dailyLimitResetsAt;
     const resetMsg = reset ? ` Resets ${reset} (midnight UTC).` : ' Resets at midnight UTC.';

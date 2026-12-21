@@ -1,6 +1,8 @@
 import {
   buildLookFingerprint,
+  formatCgiButtonLabel,
   formatCgiQuotaLabel,
+  formatCgiUnlockHint,
   formatVinylToyClientError,
   overlaysFromLook,
 } from './vinylToyClient';
@@ -64,6 +66,12 @@ describe('vinylToy lib', () => {
     const a = buildLookCacheKey('1', ['b', 'a']);
     const b = buildLookCacheKey('1', ['a', 'b']);
     expect(a).toBe(b);
+  });
+
+  it('uses empty sorted overlays for default minted base ape', () => {
+    const key = buildLookCacheKey('377', []);
+    expect(key).toMatch(/^[a-f0-9]{64}$/);
+    expect(key).toBe(buildLookCacheKey('377', ''));
   });
 
   it('allows two generations per day then blocks the third', () => {
@@ -135,6 +143,8 @@ describe('vinylToyClient', () => {
   it('formats quota labels for the UI', () => {
     expect(formatCgiQuotaLabel({ limit: 2, remaining: 2 })).toContain('2 / 2');
     expect(formatCgiQuotaLabel({ limit: 2, remaining: 0, resetAt: new Date(BASE + 3600000).toISOString() })).toContain('0 / 2');
+    expect(formatCgiButtonLabel({ cached: true, loading: false, generating: false })).toContain('cached');
+    expect(formatCgiUnlockHint({ cached: false, quota: { limit: 2, remaining: 2 }, cacheCheckDone: true })).toContain("hasn't been rendered");
   });
 
   it('formats rate-limit errors for the UI', () => {
@@ -146,5 +156,37 @@ describe('vinylToyClient', () => {
       reason: 'user_daily_limit',
       resetAt: '2026-01-02T00:00:00.000Z',
     })).toContain('midnight UTC');
+    expect(formatVinylToyClientError({
+      reason: 'render_global_daily_limit',
+    })).toContain('cached renders are still free');
+  });
+});
+
+describe('cgiQuota global cap', () => {
+  const {
+    tryConsumeGlobalRenderQuota,
+    getGlobalRenderQuotaState,
+    resetQuotaStateForTests,
+    readGlobalRenderDailyLimit,
+  } = require('../../lib/cgiQuota');
+
+  afterEach(() => {
+    resetQuotaStateForTests();
+  });
+
+  it('defaults global fresh-render cap to 150', () => {
+    expect(readGlobalRenderDailyLimit({})).toBe(150);
+    expect(readGlobalRenderDailyLimit({ RENDER_GLOBAL_DAILY_LIMIT: '10' })).toBe(10);
+  });
+
+  it('blocks when global cap is exhausted', async () => {
+    const env = { RENDER_GLOBAL_DAILY_LIMIT: '2' };
+    expect((await tryConsumeGlobalRenderQuota({ env })).allowed).toBe(true);
+    expect((await tryConsumeGlobalRenderQuota({ env })).allowed).toBe(true);
+    const blocked = await tryConsumeGlobalRenderQuota({ env });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.reason).toBe('render_global_daily_limit');
+    const state = await getGlobalRenderQuotaState({ env });
+    expect(state.remaining).toBe(0);
   });
 });
