@@ -117,6 +117,7 @@ const CROPS = {
 const ASSET_CROPS = {
   outfit: {
     'singe_hoodie_glow': { zoom: 1, origin: '50% 100%' },
+    'xmas_jacket': { zoom: 2.2, origin: '50% 100%' },
   },
   hat: {
     'vegas': { zoom: 1.87, origin: '50% 0%' },
@@ -130,6 +131,7 @@ const ASSET_CROPS = {
     'plunger': { zoom: 1.97, origin: '78% 0%' },
     'pudgy_hat': { zoom: 1.61, origin: '50% 1%' },
     'glitter_cowboy_hat': { zoom: 1.89, origin: '50% 0%' },
+    'xmas_cap': { zoom: 2.1, origin: '50% 0%' },
   },
   eyes: {
     'btc_eyes': { zoom: 3.56, origin: '50% 30%' },
@@ -216,7 +218,10 @@ const loadPreview = (key, fetcher, order = 999999) => {
     return promise;
 };
 
-function AssetThumb({ option, index, active, disabled, onPick, fetchPreview, cacheKey, crop, rootRef, apefestMode = false, fetchBase = null }) {
+function AssetThumb({
+    option, index, active, disabled, onPick, fetchPreview, cacheKey, crop, rootRef,
+    apefestMode = false, fetchBase = null, spotlight = false,
+}) {
     const ref = useRef(null);
     const [url, setUrl] = useState(() => cache.get(cacheKey) || null);
     const [failed, setFailed] = useState(false);
@@ -265,7 +270,7 @@ function AssetThumb({ option, index, active, disabled, onPick, fetchPreview, cac
         <button
             ref={ref}
             type="button"
-            className={`asset-thumb ${active ? 'is-active' : ''} ${festUrl ? 'is-fest' : ''}`}
+            className={`asset-thumb ${active ? 'is-active' : ''} ${festUrl ? 'is-fest' : ''} ${spotlight ? 'asset-thumb--spotlight' : ''}`}
             onClick={() => onPick(option.value)}
             disabled={disabled}
             aria-pressed={active}
@@ -275,13 +280,17 @@ function AssetThumb({ option, index, active, disabled, onPick, fetchPreview, cac
                 {url && <img src={url} alt="" width="72" height="72" className={festUrl ? 'has-fest' : undefined} style={{ transform: `scale(${c.zoom})`, transformOrigin: c.origin }} />}
                 {festUrl && <img src={festUrl} alt="" width="72" height="72" className="asset-thumb-fest" data-cat={crop} style={frame ? frameStyle(frame) : { transform: `scale(${c.zoom})`, transformOrigin: c.origin }} />}
             </span>
+            {spotlight && <span className="asset-thumb-badge">XMAS</span>}
             <span className="asset-thumb-label">{shortName(option.label)}</span>
         </button>
     );
 }
 
 /** Horizontal, swipeable thumbnail row mirroring an existing <select>. */
-export default function AssetStrip({ selectRef, param, tokenId, value, onPick, disabled, fetchAssetBlob, crop = 'extra', endpoint = 'get-asset', apefest = false }) {
+export default function AssetStrip({
+    selectRef, param, tokenId, value, onPick, disabled, fetchAssetBlob, crop = 'extra',
+    endpoint = 'get-asset', apefest = false, spotlightValues = null,
+}) {
     const [options, setOptions] = useState([]);
     const rootRef = useRef(null);
     const [title, setTitle] = useState('');
@@ -354,6 +363,7 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
                 query.set('size', useTransparentThumb ? '384' : '256');
                 if (useTransparentThumb) query.set('thirdAssetType', 'transparent');
                 const cacheKey = `${endpoint}|${tokenId}|${param}|${option.value}${useTransparentThumb ? '|t' : ''}`;
+                const spotlight = spotlightValues && spotlightValues.includes(option.value);
                 return (
                     <AssetThumb
                         key={option.value}
@@ -366,6 +376,7 @@ export default function AssetStrip({ selectRef, param, tokenId, value, onPick, d
                         crop={crop}
                         rootRef={rootRef}
                         apefestMode={useTransparentThumb}
+                        spotlight={spotlight}
                         fetchPreview={() => fetchAssetBlob(pickerTilePath(endpoint, query.toString()))}
                         fetchBase={apefest && endpoint === 'get-asset' ? () => {
                             const k = String(tokenId);

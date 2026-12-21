@@ -1,3 +1,10 @@
+import {
+  compositeLocalOverlays,
+  isLocalHatAsset,
+  isLocalOutfitAsset,
+  stripLocalOverlaysFromSearchParams,
+} from './localOverlays';
+
 /** Re-encode raster blobs as lossless full-resolution PNG for Gemini input. */
 export async function ensurePngSourceBlob(imageBlob) {
   const type = imageBlob && imageBlob.type ? imageBlob.type : '';
@@ -112,11 +119,15 @@ export async function fetchComposed2dBlob({
     hatAssetType: hatAsset || '',
     clubAssetType: clubAsset || '',
   });
+  const localHat = isLocalHatAsset(hatAsset) ? hatAsset : '';
+  const localOutfit = isLocalOutfitAsset(secondAsset) ? secondAsset : '';
+  stripLocalOverlaysFromSearchParams(queryParams);
   const endpointName = previewOnly ? 'get-asset-preview' : 'get-asset';
-  return fetchFromAnyBase(
+  const rawBlob = await fetchFromAnyBase(
     pickerTilePathFn(endpointName, queryParams.toString()),
     (response) => response.blob(),
   );
+  return compositeLocalOverlays(rawBlob, { localHat, localOutfit });
 }
 
 export function formatCgiButtonLabel({ cached, loading, generating, stage }) {
