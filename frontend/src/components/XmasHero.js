@@ -34,7 +34,12 @@ export default function XmasHero({ mintedIds, onSubmitId, onTryXmasLook }) {
   };
 
   const tryLook = () => {
-    onTryXmasLook(look.id, { hat: look.hat, outfit: look.outfit });
+    onTryXmasLook(look.id, {
+      hat: look.hat,
+      outfit: look.outfit,
+      hand: look.hand,
+      extra: look.extra,
+    });
   };
 
   return (
@@ -43,7 +48,7 @@ export default function XmasHero({ mintedIds, onSubmitId, onTryXmasLook }) {
         <p className="hero-eyebrow hero-eyebrow--xmas">Holiday drop · Xmas edition</p>
         <h1 id="hero-title" className="hero-title">Dress your ape for the holidays.</h1>
         <p className="hero-lede">
-          New Xmas Cap and Xmas Jacket — client-side in the editor, plus Cinema CGI renders already in the wild.
+          Xmas Cap, Jacket, Candle, and Snow — in the editor and in Cinema CGI renders already in the wild.
         </p>
         <div className="hero-art xmas-showcase">
           <div className="xmas-showcase-stage">

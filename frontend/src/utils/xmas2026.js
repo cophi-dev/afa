@@ -3,6 +3,28 @@ export const XMAS_2026_ENABLED = true;
 
 export const XMAS_SHOWCASE_LOOKS = [
   {
+    id: '6634',
+    image: '3d_05_6634.jpg',
+    name: 'AFA #6634',
+    fur: 'Red · Gold Grill',
+    traitsLabel: 'Full Xmas set · Candle · Snow',
+    hat: 'xmas_cap',
+    outfit: 'xmas_jacket',
+    hand: 'candle',
+    extra: 'snow',
+  },
+  {
+    id: '420',
+    image: '3d_06_420.jpg',
+    name: 'AFA #420',
+    fur: 'Noise · Cowboy',
+    traitsLabel: 'Xmas Jacket · Candle · Snow',
+    hat: '',
+    outfit: 'xmas_jacket',
+    hand: 'candle',
+    extra: 'snow',
+  },
+  {
     id: '8349',
     image: '3d_01_8349.jpg',
     name: 'AFA #8349',
@@ -42,3 +64,5 @@ export const XMAS_SHOWCASE_LOOKS = [
 
 export const XMAS_SPOTLIGHT_HATS = ['xmas_cap'];
 export const XMAS_SPOTLIGHT_OUTFITS = ['xmas_jacket'];
+export const XMAS_SPOTLIGHT_HANDS = ['candle'];
+export const XMAS_SPOTLIGHT_EXTRAS = ['snow'];
