@@ -79,6 +79,7 @@ async function persistLookRender(lookKeyHex, imageBuffer, metadata, env = proces
   const putOpts = {
     access: 'public',
     addRandomSuffix: false,
+    allowOverwrite: true,
   };
   const imagePut = await client.put(imagePath, imageBuffer, {
     ...putOpts,

@@ -126,6 +126,7 @@ async function writeAggregate(period, agg, backend) {
       access: 'public',
       contentType: 'application/json',
       addRandomSuffix: false,
+      allowOverwrite: true,
     });
     return;
   }

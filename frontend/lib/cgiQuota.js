@@ -188,6 +188,7 @@ async function writeCounter(utcDay, counterKey, count, backend) {
       access: 'public',
       contentType: 'application/json',
       addRandomSuffix: false,
+      allowOverwrite: true,
     });
     return;
   }

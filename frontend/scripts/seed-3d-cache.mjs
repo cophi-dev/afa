@@ -121,6 +121,7 @@ async function main() {
         access: 'public',
         contentType: 'image/png',
         addRandomSuffix: false,
+        allowOverwrite: true,
       });
       const metaBody = {
         apeId: String(apeId),
@@ -136,6 +137,7 @@ async function main() {
         access: 'public',
         contentType: 'application/json',
         addRandomSuffix: false,
+        allowOverwrite: true,
       });
       console.log(`OK  #${apeId} → ${lookKey.slice(0, 12)}…`);
       ok += 1;
