@@ -2083,14 +2083,14 @@ function App() {
                 onClick={handleGenerateVinylToy}
                 disabled={!previewActionsReady || vinylToyLoading || cgiQuotaExhausted}
                 ariaBusy={vinylToyLoading || cgiCacheCheckPending || undefined}
-                ariaLabel={`${cgiHeroPrimaryLabel}${cgiHeroBadge ? ` — ${cgiHeroBadge}` : ''}`}
+                ariaLabel={`${cgiHeroPrimaryLabel}${!cgiComboCachedKnown && cgiHeroBadge ? ` — ${cgiHeroBadge}` : ''}`}
                 title={cgiComboCachedKnown
                   ? 'Load the saved Cinema CGI for this exact combo (free)'
                   : (cgiQuotaExhausted
                     ? 'No free renders left today for new combos (midnight UTC)'
                     : 'Feature-film CGI portrait (v7.2)')}
                 label={cgiHeroPrimaryLabel}
-                badge={cgiHeroBadge}
+                badge={cgiComboCachedKnown ? null : cgiHeroBadge}
                 apeDetailUrl={cgiComboCachedKnown ? cgiCachedImageUrl : ''}
                 isCached={cgiComboCachedKnown}
                 isGenerating={vinylToyLoading}
