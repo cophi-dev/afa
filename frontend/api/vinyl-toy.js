@@ -64,7 +64,7 @@ async function resolveVisitor(req, res) {
   }
   const ip = getClientIp(req);
   const visitorKey = buildVisitorKey(visitorId, ip);
-  return { visitorId, visitorKey, issuedCookie };
+  return { visitorId, visitorKey, issuedCookie, ip };
 }
 
 function maybeSetVisitorCookie(res, issuedCookie) {
@@ -122,12 +122,13 @@ async function respondWithCachedRender(res, {
 }
 
 module.exports = async (req, res) => {
-  const { visitorKey, issuedCookie } = await resolveVisitor(req, res);
+  const { visitorKey, issuedCookie, ip } = await resolveVisitor(req, res);
+  const quotaOpts = { ip };
 
   if (req.method === 'GET') {
     noStore(res);
     maybeSetVisitorCookie(res, issuedCookie);
-    const quota = await getUserQuotaState(visitorKey);
+    const quota = await getUserQuotaState(visitorKey, quotaOpts);
     attachQuotaHeaders(res, quota);
     return res.status(200).json({
       ok: true,
@@ -162,7 +163,7 @@ module.exports = async (req, res) => {
     });
   }
 
-  const quotaBefore = await getUserQuotaState(visitorKey);
+  const quotaBefore = await getUserQuotaState(visitorKey, quotaOpts);
 
   const blobHit = await readCachedLookRender(parsed.lookKey);
   if (blobHit && blobHit.imageUrl) {
@@ -240,9 +241,9 @@ module.exports = async (req, res) => {
       signal: controller.signal,
     });
 
-    const consumedUser = await tryConsumeUserQuota(visitorKey);
+    const consumedUser = await tryConsumeUserQuota(visitorKey, quotaOpts);
     const consumedGlobal = await tryConsumeGlobalRenderQuota();
-    const quotaAfter = consumedUser.allowed ? consumedUser : await getUserQuotaState(visitorKey);
+    const quotaAfter = consumedUser.allowed ? consumedUser : await getUserQuotaState(visitorKey, quotaOpts);
 
     const outBuffer = Buffer.from(result.imageBase64, 'base64');
     writeMemoryLookCache(parsed.lookKey, result.mimeType, result.imageBase64);

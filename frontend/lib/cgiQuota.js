@@ -2,7 +2,9 @@ const crypto = require('crypto');
 
 const COOKIE_NAME = 'afa_cgi_vid';
 const DEFAULT_DAILY_LIMIT = 2;
+const DEFAULT_VIP_DAILY_LIMIT = 10;
 const DEFAULT_GLOBAL_RENDER_DAILY_LIMIT = 150;
+const IPV4_MAPPED_IPV6_PREFIX = '::ffff:';
 const COOKIE_MAX_AGE_SEC = 400 * 24 * 60 * 60;
 
 /** @type {Map<string, { count: number, dailyDate: string }>} */
@@ -28,6 +30,42 @@ function secondsUntilUtcMidnight(nowMs = Date.now()) {
 function readDailyLimit(env = process.env) {
   const parsed = Number.parseInt(env.CGI_USER_DAILY_MAX || String(DEFAULT_DAILY_LIMIT), 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_DAILY_LIMIT;
+}
+
+function normalizeIp(ip) {
+  if (ip == null) return '';
+  const trimmed = String(ip).trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith(IPV4_MAPPED_IPV6_PREFIX)) {
+    return trimmed.slice(IPV4_MAPPED_IPV6_PREFIX.length).trim();
+  }
+  return trimmed;
+}
+
+function parseVipIps(env = process.env) {
+  const raw = env.CGI_VIP_IPS;
+  if (!raw || typeof raw !== 'string') return [];
+  return raw
+    .split(',')
+    .map((entry) => normalizeIp(entry))
+    .filter(Boolean);
+}
+
+function readVipDailyLimit(env = process.env) {
+  const parsed = Number.parseInt(env.CGI_VIP_DAILY_MAX || String(DEFAULT_VIP_DAILY_LIMIT), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_VIP_DAILY_LIMIT;
+}
+
+function isVipIp(ip, env = process.env) {
+  const normalized = normalizeIp(ip);
+  if (!normalized) return false;
+  const needle = normalized.toLowerCase();
+  return parseVipIps(env).some((vip) => vip.toLowerCase() === needle);
+}
+
+function readDailyLimitForIp(ip, env = process.env) {
+  return isVipIp(ip, env) ? readVipDailyLimit(env) : readDailyLimit(env);
 }
 
 function readGlobalRenderDailyLimit(env = process.env) {
@@ -182,7 +220,9 @@ function buildQuotaSnapshot(used, limit, nowMs) {
 async function getUserQuotaState(visitorKey, options = {}) {
   const nowMs = options.nowMs != null ? options.nowMs : Date.now();
   const env = options.env || process.env;
-  const limit = options.limit != null ? options.limit : readDailyLimit(env);
+  const limit = options.limit != null
+    ? options.limit
+    : (options.ip != null ? readDailyLimitForIp(options.ip, env) : readDailyLimit(env));
   const utcDay = utcDateKey(nowMs);
   const backend = options.backend || await getQuotaBackend(env);
   const used = await readUsedCount(visitorKey, utcDay, backend, env);
@@ -265,7 +305,13 @@ function resetQuotaStateForTests() {
 module.exports = {
   COOKIE_NAME,
   DEFAULT_DAILY_LIMIT,
+  DEFAULT_VIP_DAILY_LIMIT,
   DEFAULT_GLOBAL_RENDER_DAILY_LIMIT,
+  normalizeIp,
+  parseVipIps,
+  isVipIp,
+  readVipDailyLimit,
+  readDailyLimitForIp,
   readDailyLimit,
   readGlobalRenderDailyLimit,
   getGlobalRenderQuotaState,

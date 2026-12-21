@@ -80,12 +80,20 @@ function buildVinylToyPrompt() {
 }
 
 function getClientIp(req) {
-  const forwarded = req.headers && (req.headers['x-forwarded-for'] || req.headers['X-Forwarded-For']);
+  const headers = req.headers || {};
+  const forwarded = headers['x-forwarded-for'] || headers['X-Forwarded-For'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
     return forwarded.split(',')[0].trim();
   }
   if (Array.isArray(forwarded) && forwarded[0]) {
     return String(forwarded[0]).trim();
+  }
+  const realIp = headers['x-real-ip'] || headers['X-Real-IP'];
+  if (typeof realIp === 'string' && realIp.trim()) {
+    return realIp.trim();
+  }
+  if (Array.isArray(realIp) && realIp[0]) {
+    return String(realIp[0]).trim();
   }
   const socket = req.socket || req.connection;
   return (socket && socket.remoteAddress) || 'unknown';
