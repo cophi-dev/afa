@@ -715,6 +715,7 @@ function App() {
     const [cgiQuota, setCgiQuota] = useState(null);
     const [cgiCacheNote, setCgiCacheNote] = useState('');
     const [cgiComboCached, setCgiComboCached] = useState(null);
+    const [cgiCachedImageUrl, setCgiCachedImageUrl] = useState('');
     const [cgiCacheCheckLoading, setCgiCacheCheckLoading] = useState(false);
     const vinylToyUrlRef = useRef('');
     const vinylLookFingerprintRef = useRef('');
@@ -755,6 +756,7 @@ function App() {
         clearVinylPreview();
         setCgiCacheNote('');
         setCgiComboCached(null);
+        setCgiCachedImageUrl('');
     }, [tokenId, selectedAsset, secondAsset, thirdAsset, mouthAsset, hatAsset, eyesAsset, clubAsset, clearVinylPreview]);
 
     useEffect(() => {
@@ -771,9 +773,15 @@ function App() {
             clubAsset,
         });
         fetchRender3dCacheStatus({ apeId: tokenId, overlays, signal: controller.signal })
-            .then((status) => setCgiComboCached(status.cached))
+            .then((status) => {
+                setCgiComboCached(status.cached);
+                setCgiCachedImageUrl(status.cached && status.imageUrl ? status.imageUrl : '');
+            })
             .catch((e) => {
-                if (e.name !== 'AbortError') setCgiComboCached(false);
+                if (e.name !== 'AbortError') {
+                    setCgiComboCached(false);
+                    setCgiCachedImageUrl('');
+                }
             })
             .finally(() => setCgiCacheCheckLoading(false));
         return () => controller.abort();
@@ -2083,6 +2091,7 @@ function App() {
                     : 'Feature-film CGI portrait (v7.2)')}
                 label={cgiHeroPrimaryLabel}
                 badge={cgiHeroBadge}
+                apeDetailUrl={cgiComboCachedKnown ? cgiCachedImageUrl : ''}
                 isCached={cgiComboCachedKnown}
                 isGenerating={vinylToyLoading}
                 isCacheCheck={cgiCacheCheckPending}

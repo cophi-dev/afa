@@ -110,6 +110,7 @@ export default function FurButton({
   title,
   label,
   badge,
+  apeDetailUrl = '',
   isCached = false,
   isGenerating = false,
   isCacheCheck = false,
@@ -118,6 +119,12 @@ export default function FurButton({
   const btnRef = useRef(null);
   const canvasRef = useRef(null);
   const baseImgRef = useRef(null);
+  const fallbackDetailUrl = `${process.env.PUBLIC_URL || ''}/cta/ape814-3d-detail.webp`;
+  const [detailSrc, setDetailSrc] = React.useState(apeDetailUrl || fallbackDetailUrl);
+  useEffect(() => {
+    setDetailSrc(apeDetailUrl || fallbackDetailUrl);
+  }, [apeDetailUrl, fallbackDetailUrl]);
+  const isRemoteSquare = detailSrc !== fallbackDetailUrl;
   const stateRef = useRef({
     width: 0,
     height: 0,
@@ -414,8 +421,12 @@ export default function FurButton({
     if (!st.reducedMotion) {
       const rx = ((0.5 - st.light.y) * 4.5).toFixed(2);
       const ry = ((st.light.x - 0.5) * 4.5).toFixed(2);
+      const apx = ((st.light.x - 0.5) * 8).toFixed(1);
+      const apy = ((st.light.y - 0.5) * 5).toFixed(1);
       btn.style.setProperty('--fur-rx', `${rx}deg`);
       btn.style.setProperty('--fur-ry', `${ry}deg`);
+      btn.style.setProperty('--ape-px', `${apx}px`);
+      btn.style.setProperty('--ape-py', `${apy}px`);
       ensureRunning();
     }
   }, [ensureRunning]);
@@ -431,6 +442,8 @@ export default function FurButton({
     if (btn) {
       btn.style.setProperty('--fur-rx', '0deg');
       btn.style.setProperty('--fur-ry', '0deg');
+      btn.style.setProperty('--ape-px', '0px');
+      btn.style.setProperty('--ape-py', '0px');
     }
     if (!st.reducedMotion) ensureRunning();
   }, [ensureRunning]);
@@ -464,6 +477,16 @@ export default function FurButton({
       title={title}
     >
       <canvas ref={canvasRef} className="fur-btn__canvas" aria-hidden="true" />
+      <span className={`fur-btn__ape${isRemoteSquare ? ' is-full-render' : ''}`} aria-hidden="true">
+        <img
+          src={detailSrc}
+          alt=""
+          decoding="async"
+          onError={() => {
+            if (detailSrc !== fallbackDetailUrl) setDetailSrc(fallbackDetailUrl);
+          }}
+        />
+      </span>
       <span className="fur-btn__scrim" aria-hidden="true" />
       <span className="fur-btn__content">
         <span className="fur-btn__label">{label}</span>
