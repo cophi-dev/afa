@@ -11,6 +11,8 @@ import {
 import { debug, error as logError } from './utils/debug';
 import AssetStrip, { pickerTilePath } from './AssetStrip';
 import { track } from './utils/track';
+import { trackAssetClick, trackLookRender3d } from './utils/assetEvent';
+import RecentCreations from './RecentCreations';
 import { buildShareText, buildXIntentUrl } from './utils/shareText';
 import { assetLabel } from './utils/assetLabels';
 import { renderApefestLaunch, renderApefestTile } from './utils/apefestLaunch';
@@ -1283,6 +1285,7 @@ function App() {
     const handleSecondAssetChange = event => {
         const newSecondAsset = event.target.value;
         setSecondAsset(newSecondAsset);
+        if (newSecondAsset) trackAssetClick('outfit', newSecondAsset);
         
         if (newSecondAsset === ('singe_hoodie')) {
             setHatAsset('');   
@@ -1298,20 +1301,24 @@ function App() {
     const handleMouthAssetChange = event => {
         const newMouthAsset = event.target.value;
         setMouthAsset(newMouthAsset);
+        if (newMouthAsset) trackAssetClick('mouth', newMouthAsset);
     };
 
     const handleEyesAssetChange = event => {
         const newEyesAsset = event.target.value;
         setEyesAsset(newEyesAsset);
+        if (newEyesAsset) trackAssetClick('eyes', newEyesAsset);
     };
     const handleHatAssetChange = event => {
         const newHatAsset = event.target.value;
         setHatAsset(newHatAsset);
+        if (newHatAsset) trackAssetClick('hat', newHatAsset);
     };
 
     const handleThirdAssetChange = event => {
         const newThirdAsset = event.target.value;
         setThirdAsset(newThirdAsset);
+        if (newThirdAsset) trackAssetClick('extra', newThirdAsset);
     
         if (newThirdAsset === 'selfie') {
             setSecondAsset('');
@@ -1319,7 +1326,9 @@ function App() {
         }
     };
     const handleAssetChange = event => {
-        setSelectedAsset(event.target.value);
+        const next = event.target.value;
+        setSelectedAsset(next);
+        if (next && next !== 'AFA') trackAssetClick('hand', next);
     };
 
     const buildSuggestions = useCallback((value) => {
@@ -1420,13 +1429,20 @@ function App() {
     // Hero "Style this ape": open a minted ape with the hero's current look.
     const handleOpenLook = useCallback(async (id, look) => {
         const result = await handleTokenSubmit(id);
-        if (!result?.ok || !result.minted || !look) return;
+        if (!result?.ok || !look) return;
         if (look.hat) setHatAsset(look.hat);
         if (look.outfit) setSecondAsset(look.outfit);
         if (look.eyes) setEyesAsset(look.eyes);
         if (look.hand) setSelectedAsset(look.hand);
         if (look.mouth) setMouthAsset(look.mouth);
+        if (look.extra) setThirdAsset(look.extra);
+        if (look.club) setClubAsset(look.club);
     }, [handleTokenSubmit]);
+
+    const handleOpenCreation = useCallback(async (item) => {
+        if (!item || item.apeId == null || item.apeId === '') return;
+        await handleOpenLook(String(item.apeId), item.look || {});
+    }, [handleOpenLook]);
 
     // Hero 'EXPLORE APEFEST MODE': open the ape with ApeFest mode on.
     const handleExplore = useCallback((id, look) => {
@@ -1646,6 +1662,15 @@ function App() {
         const comboCached = Boolean(cgiComboCached);
         if (!comboCached && cgiQuota && cgiQuota.remaining <= 0) return;
         track('vinyl_toy', 'generate');
+        trackLookRender3d({
+            hand: selectedAsset,
+            secondAsset,
+            extra: thirdAsset,
+            mouth: mouthAsset,
+            hat: hatAsset,
+            eyes: eyesAsset,
+            club: clubAsset,
+        });
         setVinylToyError('');
         setCgiCacheNote('');
         setVinylToyLoading(true);
@@ -2296,7 +2321,12 @@ function App() {
                 {APEFEST_ENABLED ? (
                   <button
                     type="button"
-                    onClick={() => { track('apefest_toggle', apefestActive ? 'off' : 'on'); setApefest((v) => !v); }}
+                    onClick={() => {
+                      const next = apefestActive ? 'off' : 'on';
+                      track('apefest_toggle', next);
+                      trackAssetClick('apefest', next);
+                      setApefest((v) => !v);
+                    }}
                     className={`action-button apefest-button ${apefestActive ? 'is-on' : ''}`}
                     aria-pressed={apefestActive}
                     title="Red CRT look for ApeFest. Your traits stay on."
@@ -2402,6 +2432,8 @@ function App() {
               />
             </div>
           </details>
+
+          <RecentCreations onOpenCreation={handleOpenCreation} />
 
           {traitEditorEnabled && (
             <>
