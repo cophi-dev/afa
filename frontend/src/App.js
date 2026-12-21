@@ -12,7 +12,7 @@ import { debug, error as logError } from './utils/debug';
 import AssetStrip, { pickerTilePath } from './AssetStrip';
 import { track } from './utils/track';
 import { trackAssetClick, trackLookRender3d } from './utils/assetEvent';
-import RecentCreations from './RecentCreations';
+import RecentCreations, { useRecentCreations } from './RecentCreations';
 import { buildShareText, buildXIntentUrl } from './utils/shareText';
 import { assetLabel } from './utils/assetLabels';
 import { renderApefestLaunch, renderApefestTile } from './utils/apefestLaunch';
@@ -712,6 +712,24 @@ function App() {
     const [vinylToyLoading, setVinylToyLoading] = useState(false);
     const [vinylView, setVinylView] = useState('2d');
     const [vinylToyError, setVinylToyError] = useState('');
+    const recentCreations = useRecentCreations();
+    const [isDesktopLayout, setIsDesktopLayout] = useState(() => (
+        typeof window !== 'undefined' && window.matchMedia
+            ? window.matchMedia('(min-width: 768px)').matches
+            : true
+    ));
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+        const mq = window.matchMedia('(min-width: 768px)');
+        const sync = () => setIsDesktopLayout(mq.matches);
+        sync();
+        if (mq.addEventListener) {
+            mq.addEventListener('change', sync);
+            return () => mq.removeEventListener('change', sync);
+        }
+        return undefined;
+    }, []);
+
     const [cgiQuota, setCgiQuota] = useState(null);
     const [cgiCacheNote, setCgiCacheNote] = useState('');
     const [cgiComboCached, setCgiComboCached] = useState(null);
@@ -2209,6 +2227,14 @@ function App() {
             </div>
           )}
 
+          {isDesktopLayout && (
+            <RecentCreations
+              data={recentCreations}
+              variant="sidebar"
+              onOpenCreation={handleOpenCreation}
+            />
+          )}
+
         </section>
         <section id="editor-controls" className="studio-controls" aria-label="Editor controls">
           {showUnmintedMintFocus && (
@@ -2352,8 +2378,6 @@ function App() {
               />
             </div>
           </details>
-
-          <RecentCreations onOpenCreation={handleOpenCreation} />
 
           {traitEditorEnabled && (
             <>
@@ -2668,6 +2692,14 @@ function App() {
                 </div>
               </details>
             </>
+          )}
+
+          {!isDesktopLayout && (
+            <RecentCreations
+              data={recentCreations}
+              variant="strip"
+              onOpenCreation={handleOpenCreation}
+            />
           )}
 
         </section>
