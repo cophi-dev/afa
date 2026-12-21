@@ -35,12 +35,12 @@ export default function UnmintedMintCTA({ tokenId, variant = 'panel' }) {
         Mint Ape #{idLabel} to face forward
       </h2>
       <p className="unminted-mint-cta__copy">
-        Claim your 1/1 Ape Facing Ape on Ethereum mainnet —{' '}
-        <strong>free</strong> if you hold BAYC #{idLabel}, or pay <strong>0.05 ETH</strong> or{' '}
-        <strong>69 APE</strong> per ape. Minting unlocks the full trait editor and Cinema CGI 3D render.
+        Mint your 1/1 Ape Facing Ape on Ethereum mainnet for <strong>0.05 ETH</strong> or{' '}
+        <strong>69 APE</strong> per ape (you must hold BAYC #{idLabel}). Minting unlocks the full trait
+        editor and Cinema CGI 3D render.
       </p>
       <ul className="unminted-mint-cta__list">
-        <li>ETH, APE, or free BAYC-holder claim</li>
+        <li>Pay with ETH or APE — on-chain prices on afa-editor.app/claim</li>
         <li>Instant on-chain mint on afa-editor.app/claim</li>
         <li>Style, download &amp; share after mint</li>
       </ul>
