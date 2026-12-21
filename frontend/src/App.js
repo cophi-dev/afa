@@ -22,6 +22,8 @@ import {
     requestVinylToyTransform,
 } from './utils/vinylToyClient';
 import { VINYL_TOY_UI_ENABLED } from './utils/vinylToyFeature';
+import SiteBar from './SiteBar';
+import UnmintedMintCTA from './UnmintedMintCTA';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -75,7 +77,7 @@ const PREVIEW_RETRY_COOLDOWN_MS = 15000;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SUGGESTION_LIMIT = 20;
 // Phillipp 14.10: all 'Mint to reveal' CTAs go to /claim (no id param; the site doesn't read it).
-const MINT_URL = 'https://www.apefacingapes.com/claim?utm_source=afa-editor&utm_medium=referral&utm_campaign=unminted-preview';
+const MINT_URL = '/claim?utm_source=afa-editor&utm_medium=referral&utm_campaign=unminted-preview';
 const LOADER_MESSAGES = [
     'Brewing ape magic...',
     'Polishing pixels...',
@@ -88,20 +90,6 @@ const MINT_GALLERY_SORT = {
     MINT_DATE: 'mintDate',
     TOKEN_ID: 'tokenId',
 };
-
-function SiteBar() {
-    return (
-        <header className="site-bar">
-            <a href="/" className="site-bar-brand" aria-label="AFA Editor home">
-                <img src="./logo-mark.png" alt="Ape Facing Apes" width="240" height="207" className="site-bar-logo" />
-                <span className="site-bar-title">Editor</span>
-            </a>
-            <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer" className="site-bar-link">
-                Mint Progress
-            </a>
-        </header>
-    );
-}
 
 // Hero auto-swap (Design spec 14.10). Fixed minted ape + curated rotating looks (GO 14.11).
 const HERO_ID = '2388';
@@ -689,7 +677,6 @@ function App() {
     const previewActiveRef = useRef(0);
     const previewFailedAtRef = useRef({});
     const [isCheckingMint, setIsCheckingMint] = useState(false);
-    const [unmintedTokenId, setUnmintedTokenId] = useState('');
     // Unminted IDs: editable, but only ever rendered as a server-side blurred preview.
     const [previewOnly, setPreviewOnly] = useState(false);
     const previewOnlyRef = useRef(false);
@@ -1185,7 +1172,6 @@ function App() {
             }
 
             if (chainMinted) {
-                setUnmintedTokenId('');
                 setRenderError('');
                 setSyncPendingTokenId(String(newTokenId));
                 setShowLoader(false);
@@ -1197,9 +1183,9 @@ function App() {
             logError('Error fetching asset:', error);
             setSyncPendingTokenId('');
             setRenderError('');
-            setCurrentImageUrl(OVERVIEW_PLACEHOLDER);
-            setTokenId('');
-            setUnmintedTokenId(String(newTokenId));
+            previewOnlyRef.current = true;
+            setPreviewOnly(true);
+            setTokenId(String(newTokenId));
             setShowLoader(false);
             setFade('fade-in');
         });
@@ -1340,48 +1326,42 @@ function App() {
             if (parsed.reason === 'invalid_range') {
                 setTokenIdError('Enter a token ID from 0 to 9999.');
             }
-            return false;
+            return { ok: false };
         }
         const value = parsed.value;
         setTokenIdError('');
         setSelectNonce((n) => n + 1);
 
         setIsCheckingMint(true);
-        setUnmintedTokenId('');
         setSyncPendingTokenId('');
         setTokenInput(value);
+        resetTraitSelections();
+        setDownloaded(false);
+        previewOnlyRef.current = true;
+        setPreviewOnly(true);
+        setTokenId(value);
 
         const minted = await verifyTokenMinted(value);
         setIsCheckingMint(false);
 
         if (!minted) {
-            resetTraitSelections();
-            setUnmintedTokenId('');
-            setSyncPendingTokenId('');
-            setDownloaded(false);
-            previewOnlyRef.current = true;
-            setPreviewOnly(true);
-            setTokenId(value);
             track('ape_select', 'unminted');
             setShowSuggestions(false);
-            return true;
+            return { ok: true, minted: false };
         }
 
-        resetTraitSelections();
         previewOnlyRef.current = false;
         setPreviewOnly(false);
-        setUnmintedTokenId('');
         setSyncPendingTokenId('');
-        setTokenId(value);
         setShowSuggestions(false);
         track('ape_select', 'minted');
-        return true;
+        return { ok: true, minted: true };
     }, [resetTraitSelections, verifyTokenMinted, tokenInput]);
 
     // Hero "Style this ape": open a minted ape with the hero's current look.
     const handleOpenLook = useCallback(async (id, look) => {
-        const ok = await handleTokenSubmit(id);
-        if (!ok || !look) return;
+        const result = await handleTokenSubmit(id);
+        if (!result?.ok || !result.minted || !look) return;
         if (look.hat) setHatAsset(look.hat);
         if (look.outfit) setSecondAsset(look.outfit);
         if (look.eyes) setEyesAsset(look.eyes);
@@ -1416,11 +1396,14 @@ function App() {
             return;
         }
 
+        setIsCheckingMint(true);
+        setTokenInput(parsed.value);
+
         let cancelled = false;
 
         (async () => {
             const loaded = await handleTokenSubmit(parsed.value);
-            if (cancelled || !loaded) return;
+            if (cancelled || !loaded?.ok || !loaded.minted) return;
 
             const applyTraitParam = (key, setter) => {
                 const raw = params.get(key);
@@ -1893,7 +1876,9 @@ function App() {
     generating: vinylToyLoading,
   });
 
-  const appClassName = `App ${vegasButtonClicked ? 'vegas-glamour' : ''} ${tokenId ? 'has-token' : ''} ${apefestActive ? 'apefest-mode' : ''} ${previewOnly ? 'is-unminted' : ''}`;
+  const traitEditorEnabled = Boolean(tokenId) && !previewOnly && !isCheckingMint;
+  const showUnmintedMintFocus = Boolean(tokenId) && previewOnly && !isCheckingMint;
+  const appClassName = `App ${vegasButtonClicked ? 'vegas-glamour' : ''} ${tokenId ? 'has-token' : ''} ${apefestActive ? 'apefest-mode' : ''} ${previewOnly ? 'is-unminted' : ''} ${showUnmintedMintFocus ? 'is-unminted-focus' : ''}`;
 
   return (
     // Apply glamour class conditionally
@@ -1964,7 +1949,7 @@ function App() {
       )}
       <a className="skip-link" href="#editor-controls">Skip to editor</a>
       <SiteBar />
-      {!tokenId && (
+      {!tokenId && !isCheckingMint && (
         <Hero
           mintedIds={mintedTokenIds}
           onSubmitId={handleTokenSubmit}
@@ -1984,7 +1969,7 @@ function App() {
           onJump={scrollToPreview}
         />
       )}
-      <main className={`studio ${tokenId ? 'studio--editing' : 'studio--picking'}`}>
+      <main className={`studio ${tokenId || isCheckingMint ? 'studio--editing' : 'studio--picking'}`}>
         <section className={`studio-preview ${tokenId ? 'has-token' : ''}`} aria-label="Preview">
           <div className="preview-card">
             <div id="asset-display" className={`${fade || ''} ${showLoader || vinylToyLoadingUi ? 'is-loading' : ''}`}>
@@ -2014,9 +1999,9 @@ function App() {
             </div>
           </div>
 
-          {tokenId && (
+          {tokenId && !previewOnly && (
             <div className="hero-caption preview-caption" aria-live="polite">
-              <span className="hero-caption-name">{previewOnly ? `Ape #${tokenId}` : `AFA #${tokenId}`}</span>
+              <span className="hero-caption-name">AFA #{tokenId}</span>
               <div className="preview-caption-traits" ref={captionTraitsRef}>
                 {selectedTraits.length === 0 ? (
                   <span className="preview-caption-item"><span className="hero-caption-val">Original</span></span>
@@ -2029,19 +2014,13 @@ function App() {
               </div>
             </div>
           )}
-          {tokenId && (previewOnly && !apefestActive ? (
-            <div className="preview-locked" role="note">
-              <p className="preview-locked-title">Ape #{tokenId} is still looking the other way.</p>
-              <p className="preview-locked-note">Not minted yet? Try it on anyway. Your Ape stays blurred until it's yours.</p>
-              <div className="preview-actions">
-                <a className="preview-mint-link" href={MINT_URL} target="_blank" rel="noopener noreferrer" onClick={() => track('mint_cta_click', tokenId)}>
-                  Mint to reveal →
-                </a>
-                <button type="button" className="preview-share" disabled title="Available after mint">Download</button>
-              </div>
-              <p className="preview-locked-fine">Download and sharing unlock once it's minted.</p>
-            </div>
-            ) : (
+          {showUnmintedMintFocus && (
+            <UnmintedMintCTA tokenId={tokenId} variant="preview" />
+          )}
+          {tokenId && isCheckingMint && (
+            <p className="mint-status-check" role="status" aria-live="polite">Checking mint status…</p>
+          )}
+          {tokenId && !previewOnly && (
             <div className={`preview-actions${VINYL_TOY_UI_ENABLED ? ' preview-actions--vinyl-enabled' : ''}`}>
               {VINYL_TOY_UI_ENABLED && (
                 <div className="preview-cgi-wrap">
@@ -2110,11 +2089,6 @@ function App() {
                   16:9 for X
                 </button>
               )}
-              {previewOnly && (
-                <a className="preview-mint-link" href={MINT_URL} target="_blank" rel="noopener noreferrer" onClick={() => track('mint_cta_click', tokenId)}>
-                  Mint to reveal →
-                </a>
-              )}
               <div className="share-wrap">
               {downloaded ? (
                 <a
@@ -2144,9 +2118,7 @@ function App() {
                 <p className="vinyl-toy-error" role="alert">{vinylToyError}</p>
               )}
             </div>
-            ))}
-
-
+          )}
 
           {renderError && (
             <div className="claim-prompt" role="alert">
@@ -2180,29 +2152,15 @@ function App() {
             </div>
           )}
 
-          {unmintedTokenId && (
-            <div className="claim-prompt" role="alert">
-              <p className="claim-prompt-title">
-                Ape #{unmintedTokenId} is still looking the other way.
-              </p>
-              <p className="claim-prompt-copy">
-                Download and sharing unlock once it's minted.
-              </p>
-              <a
-                href={MINT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => track('mint_cta_click', tokenId)}
-                className="claim-prompt-cta"
-              >
-                Mint to reveal
-              </a>
-            </div>
-          )}
-
         </section>
         <section id="editor-controls" className="studio-controls" aria-label="Editor controls">
-          {tokenId && (
+          {showUnmintedMintFocus && (
+            <UnmintedMintCTA tokenId={tokenId} variant="panel" />
+          )}
+          {tokenId && isCheckingMint && (
+            <p className="mint-status-check mint-status-check--panel" role="status">Checking mint status…</p>
+          )}
+          {traitEditorEnabled && (
             <div className="action-dock" aria-label="Quick actions">
               <div className="button-container">
                 <button
@@ -2333,7 +2291,7 @@ function App() {
             </div>
           </details>
 
-          {tokenId && (
+          {traitEditorEnabled && (
             <>
               <details className="panel-group" open>
                 <summary className="panel-summary">Style</summary>
