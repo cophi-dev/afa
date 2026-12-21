@@ -677,7 +677,6 @@ function App() {
     const previewActiveRef = useRef(0);
     const previewFailedAtRef = useRef({});
     const [isCheckingMint, setIsCheckingMint] = useState(false);
-    const [unmintedTokenId, setUnmintedTokenId] = useState('');
     // Unminted IDs: editable, but only ever rendered as a server-side blurred preview.
     const [previewOnly, setPreviewOnly] = useState(false);
     const previewOnlyRef = useRef(false);
@@ -1173,7 +1172,6 @@ function App() {
             }
 
             if (chainMinted) {
-                setUnmintedTokenId('');
                 setRenderError('');
                 setSyncPendingTokenId(String(newTokenId));
                 setShowLoader(false);
@@ -1185,9 +1183,9 @@ function App() {
             logError('Error fetching asset:', error);
             setSyncPendingTokenId('');
             setRenderError('');
-            setCurrentImageUrl(OVERVIEW_PLACEHOLDER);
-            setTokenId('');
-            setUnmintedTokenId(String(newTokenId));
+            previewOnlyRef.current = true;
+            setPreviewOnly(true);
+            setTokenId(String(newTokenId));
             setShowLoader(false);
             setFade('fade-in');
         });
@@ -1335,7 +1333,6 @@ function App() {
         setSelectNonce((n) => n + 1);
 
         setIsCheckingMint(true);
-        setUnmintedTokenId('');
         setSyncPendingTokenId('');
         setTokenInput(value);
         resetTraitSelections();
@@ -1355,7 +1352,6 @@ function App() {
 
         previewOnlyRef.current = false;
         setPreviewOnly(false);
-        setUnmintedTokenId('');
         setSyncPendingTokenId('');
         setShowSuggestions(false);
         track('ape_select', 'minted');
