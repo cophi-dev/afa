@@ -2014,9 +2014,6 @@ function App() {
               </div>
             </div>
           )}
-          {showUnmintedMintFocus && (
-            <UnmintedMintCTA tokenId={tokenId} variant="preview" />
-          )}
           {tokenId && isCheckingMint && (
             <p className="mint-status-check" role="status" aria-live="polite">Checking mint status…</p>
           )}
