@@ -4,6 +4,8 @@ import {
   stripLocalOverlaysFromSearchParams,
   isLocalHatAsset,
   isLocalOutfitAsset,
+  resolveForegroundForLocalOverlays,
+  buildForegroundLayerSearchParams,
 } from './localOverlays';
 
 describe('localOverlays', () => {
@@ -48,5 +50,43 @@ describe('localOverlays', () => {
     expect(localOutfit).toBe('xmas_jacket');
     expect(params.get('secondAssetType')).toBe('');
     expect(params.get('tokenId')).toBe('23');
+  });
+
+  it('peels candle and snow off the main fetch when local Xmas overlays are active', () => {
+    const resolved = resolveForegroundForLocalOverlays({
+      assetType: 'candle',
+      thirdAssetType: 'snow',
+      localHat: 'xmas_cap',
+      localOutfit: 'xmas_jacket',
+    });
+    expect(resolved.foregroundHand).toBe('candle');
+    expect(resolved.foregroundExtra).toBe('snow');
+    expect(resolved.fetchAssetType).toBe('AFA');
+    expect(resolved.fetchThirdAsset).toBe('');
+  });
+
+  it('keeps candle and snow on the main fetch when no local overlays', () => {
+    const resolved = resolveForegroundForLocalOverlays({
+      assetType: 'candle',
+      thirdAssetType: 'snow',
+      localHat: '',
+      localOutfit: '',
+    });
+    expect(resolved.foregroundHand).toBe('');
+    expect(resolved.foregroundExtra).toBe('');
+    expect(resolved.fetchAssetType).toBe('candle');
+    expect(resolved.fetchThirdAsset).toBe('snow');
+  });
+
+  it('builds a transparent foreground-only fetch for stacking', () => {
+    const q = buildForegroundLayerSearchParams({
+      tokenId: '6634',
+      foregroundHand: 'candle',
+      foregroundExtra: 'snow',
+    });
+    expect(q.get('tokenId')).toBe('6634');
+    expect(q.get('assetType')).toBe('candle');
+    expect(q.get('thirdAssetType')).toBe('snow');
+    expect(q.get('hatAssetType')).toBe('');
   });
 });

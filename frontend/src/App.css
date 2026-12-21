@@ -7112,6 +7112,47 @@ body.xmas-body {
     radial-gradient(circle at top left, #1b1230 0, #050509 40%, #050509 100%);
 }
 
+.studio--xmas.studio--editing .studio-controls {
+  position: relative;
+}
+
+.studio--xmas.studio--editing .studio-controls::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0 auto;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(196, 42, 52, 0.65), rgba(232, 201, 106, 0.75), rgba(20, 92, 58, 0.55));
+  box-shadow: 0 0 20px rgba(196, 42, 52, 0.25);
+  pointer-events: none;
+}
+
+.site-bar--xmas {
+  border-bottom: 1px solid rgba(232, 201, 106, 0.22);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 8px 32px rgba(196, 42, 52, 0.12);
+  background:
+    linear-gradient(180deg, rgba(196, 42, 52, 0.08) 0%, transparent 55%),
+    var(--site-bar-bg, rgba(5, 5, 9, 0.92));
+}
+
+.site-bar-xmas-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1a0a0c;
+  background: linear-gradient(135deg, #f0d78c, #e8c96a);
+  box-shadow: 0 0 12px rgba(232, 201, 106, 0.35);
+  vertical-align: middle;
+}
+
 .hero-eyebrow--xmas {
   color: #e8c96a;
   letter-spacing: 0.14em;
@@ -7236,17 +7277,34 @@ body.xmas-body {
   margin: 0 auto 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: linear-gradient(90deg, rgba(196, 42, 52, 0.14), rgba(20, 92, 58, 0.1));
-  border: 1px solid rgba(232, 201, 106, 0.2);
+  background: linear-gradient(90deg, rgba(196, 42, 52, 0.18), rgba(20, 92, 58, 0.12));
+  border: 1px solid rgba(232, 201, 106, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 12px 36px rgba(196, 42, 52, 0.14);
 }
 
 .xmas-drop-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #e8c96a;
   margin-right: 4px;
+}
+
+.xmas-drop-bar-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #1a0a0c;
+  background: linear-gradient(135deg, #f0d78c, #e8c96a);
 }
 
 .xmas-drop-pill {

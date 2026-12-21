@@ -38,13 +38,21 @@ import Snowfall from './components/Snowfall';
 import XmasHero from './components/XmasHero';
 import XmasDropBar from './components/XmasDropBar';
 import {
-    compositeLocalOverlays,
+    applyLocalOverlayPipeline,
+    buildForegroundLayerSearchParams,
     fetchBlobWithLocalOverlays,
     isLocalHatAsset,
     isLocalOutfitAsset,
     LOCAL_OVERLAY_IDS,
+    resolveForegroundForLocalOverlays,
 } from './utils/localOverlays';
-import { XMAS_2026_ENABLED, XMAS_SPOTLIGHT_HATS, XMAS_SPOTLIGHT_OUTFITS } from './utils/xmas2026';
+import {
+    XMAS_2026_ENABLED,
+    XMAS_SPOTLIGHT_EXTRAS,
+    XMAS_SPOTLIGHT_HANDS,
+    XMAS_SPOTLIGHT_HATS,
+    XMAS_SPOTLIGHT_OUTFITS,
+} from './utils/xmas2026';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -1124,11 +1132,22 @@ function App() {
     
         const localHat = isLocalHatAsset(newHatAsset) ? newHatAsset : '';
         const localOutfit = isLocalOutfitAsset(newSecondAsset) ? newSecondAsset : '';
+        const {
+            fetchAssetType,
+            fetchThirdAsset,
+            foregroundHand,
+            foregroundExtra,
+        } = resolveForegroundForLocalOverlays({
+            assetType: resolvedBaseAsset,
+            thirdAssetType: newThirdAsset || '',
+            localHat,
+            localOutfit,
+        });
         const queryParams = new URLSearchParams({
             tokenId: newTokenId,
-            assetType: resolvedBaseAsset,
+            assetType: fetchAssetType,
             secondAssetType: localOutfit ? '' : (newSecondAsset || ''),
-            thirdAssetType: newThirdAsset || '',
+            thirdAssetType: fetchThirdAsset || '',
             mouthAssetType: newMouthAsset || '',
             eyesAssetType: newEyesAsset || '',
             hatAssetType: localHat ? '' : (newHatAsset || ''),
@@ -1187,10 +1206,25 @@ function App() {
         fetchWithBackoff()
         .then(async (rawBlob) => {
             if (requestId !== activeRenderRequestRef.current) return;
-            let composedBase = rawBlob;
-            if (localHat || localOutfit) {
-                composedBase = await compositeLocalOverlays(rawBlob, { localHat, localOutfit });
-            }
+            let composedBase = await applyLocalOverlayPipeline(rawBlob, {
+                localHat,
+                localOutfit,
+                foregroundHand,
+                foregroundExtra,
+                fetchForegroundBlob: foregroundHand || foregroundExtra
+                    ? () => {
+                        const fgQ = buildForegroundLayerSearchParams({
+                            tokenId: newTokenId,
+                            foregroundHand,
+                            foregroundExtra,
+                        });
+                        return fetchFromAnyBase(
+                            pickerTilePath(endpointName, fgQ.toString()),
+                            (response) => response.blob(),
+                        );
+                    }
+                    : null,
+            });
             let blob = composedBase;
             apefestSrcRef.current = null;
             if (isApefest) {
@@ -1448,12 +1482,12 @@ function App() {
         if (look.club) setClubAsset(look.club);
     }, [handleTokenSubmit]);
 
-    const handleTryXmasLook = useCallback(async (id, { hat = '', outfit = '' }) => {
+    const handleTryXmasLook = useCallback(async (id, { hat = '', outfit = '', hand = '', extra = '' }) => {
         const result = await handleTokenSubmit(id);
         if (!result?.ok) return;
-        setSelectedAsset('');
+        setSelectedAsset(hand);
         setSecondAsset(outfit);
-        setThirdAsset('');
+        setThirdAsset(extra);
         setMouthAsset('');
         setHatAsset(hat);
         setEyesAsset('');
@@ -1680,8 +1714,8 @@ function App() {
     }, [apefestActive]);
 
     useEffect(() => {
-        const onLanding = XMAS_2026_ENABLED && !tokenId && !isCheckingMint;
-        document.body.classList.toggle('xmas-body', onLanding);
+        const xmasThemeOn = XMAS_2026_ENABLED && !isCheckingMint;
+        document.body.classList.toggle('xmas-body', xmasThemeOn);
         return () => document.body.classList.remove('xmas-body');
     }, [tokenId, isCheckingMint]);
 
@@ -2087,8 +2121,8 @@ function App() {
         </div>
       )}
       <a className="skip-link" href="#editor-controls">Skip to editor</a>
-      <SiteBar />
-      {XMAS_2026_ENABLED && !tokenId && !isCheckingMint && <Snowfall />}
+      <SiteBar xmasEdition={XMAS_2026_ENABLED && !isCheckingMint} />
+      {XMAS_2026_ENABLED && !isCheckingMint && <Snowfall />}
       {!tokenId && !isCheckingMint && (
         XMAS_2026_ENABLED ? (
           <XmasHero
@@ -2117,7 +2151,7 @@ function App() {
           onJump={scrollToPreview}
         />
       )}
-      <main className={`studio ${tokenId || isCheckingMint ? 'studio--editing' : 'studio--picking'}`}>
+      <main className={`studio ${tokenId || isCheckingMint ? 'studio--editing' : 'studio--picking'}${XMAS_2026_ENABLED && !isCheckingMint ? ' studio--xmas' : ''}`}>
         <section className={`studio-preview ${tokenId ? 'has-token' : ''}`} aria-label="Preview">
           <div className="preview-card">
             <div id="asset-display" className={`${fade || ''} ${showLoader || vinylToyLoadingUi ? 'is-loading' : ''}`}>
@@ -2462,17 +2496,28 @@ function App() {
             <XmasDropBar
               hatAsset={hatAsset}
               secondAsset={secondAsset}
+              handAsset={selectedAsset}
+              extraAsset={thirdAsset}
               disabled={!tokenId || isCheckingMint || thirdAsset === 'selfie'}
               onToggleCap={() => setHatAsset(hatAsset === LOCAL_OVERLAY_IDS.HAT ? '' : LOCAL_OVERLAY_IDS.HAT)}
               onToggleJacket={() => setSecondAsset(secondAsset === LOCAL_OVERLAY_IDS.OUTFIT ? '' : LOCAL_OVERLAY_IDS.OUTFIT)}
+              onToggleCandle={() => setSelectedAsset(selectedAsset === 'candle' ? '' : 'candle')}
+              onToggleSnow={() => setThirdAsset(thirdAsset === 'snow' ? '' : 'snow')}
               onFullSet={() => {
-                const both = hatAsset === LOCAL_OVERLAY_IDS.HAT && secondAsset === LOCAL_OVERLAY_IDS.OUTFIT;
-                if (both) {
+                const allOn = hatAsset === LOCAL_OVERLAY_IDS.HAT
+                  && secondAsset === LOCAL_OVERLAY_IDS.OUTFIT
+                  && selectedAsset === 'candle'
+                  && thirdAsset === 'snow';
+                if (allOn) {
                   setHatAsset('');
                   setSecondAsset('');
+                  setSelectedAsset('');
+                  setThirdAsset('');
                 } else {
                   setHatAsset(LOCAL_OVERLAY_IDS.HAT);
                   setSecondAsset(LOCAL_OVERLAY_IDS.OUTFIT);
+                  setSelectedAsset('candle');
+                  setThirdAsset('snow');
                 }
               }}
             />
@@ -2664,6 +2709,7 @@ function App() {
                                 disabled={thirdAsset === 'selfie' || clubAsset === 'elite'}
                             >
                                 <option value="">Select</option>
+                                <option value="candle">Candle</option>
                                 <option value="dr_bombay_strawberry_cream">Dr. Bombay Strawberry Cream</option>
                                 <option value="dr_bombay_baked_blueberry_muffin">Dr. Bombay Baked Blueberry Muffin</option>
                                 <option value="dr_bombay_iced_out_orange">Dr. Bombay Iced Out Orange</option>
@@ -2690,7 +2736,6 @@ function App() {
                                 <option value="apecoin_hands1">Apecoin Hands 1</option>
                                 <option value="apecoin_hands2">Apecoin Hands </option>
                                 <option value="moon_coffee">Moon Coffee Company</option>
-                                <option value="candle">Candle</option>
                                 <option value="balloon_fireworks">Balloon & Fireworks</option>
                                 <option value="fireworks">Fireworks</option>
                                 <option value="baguette">Baguette</option>
@@ -2709,6 +2754,7 @@ function App() {
                               disabled={thirdAsset === 'selfie' || clubAsset === 'elite'}
                               fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="hand"
+                              spotlightValues={XMAS_SPOTLIGHT_HANDS}
                             />
                         </div>
                     </div>
@@ -2756,6 +2802,7 @@ function App() {
                           disabled={clubAsset === 'elite' || apefestActive}
                         >
                           <option value="">Select</option>
+                          <option value="snow">Snow</option>
                           <option value="top_trader">Top Trader</option>
                           <option value="top_trader_red">Top Trader Red</option>
                           <option value="unclogged">Unclogged</option>
@@ -2768,7 +2815,6 @@ function App() {
                             Tiny AFA
                           </option>
                           <option value="confetti">Confetti</option>
-                          <option value="snow">Snow</option>
                           <option value="selfie" disabled={clubAsset === 'dubai'}>
                             Selfie Head
                           </option>
@@ -2787,6 +2833,7 @@ function App() {
                               disabled={clubAsset === 'elite' || apefestActive}
                               fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="extra"
+                              spotlightValues={XMAS_SPOTLIGHT_EXTRAS}
                             />
                       </div>
                     </div>

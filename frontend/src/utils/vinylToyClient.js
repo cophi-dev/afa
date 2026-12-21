@@ -1,7 +1,9 @@
 import {
-  compositeLocalOverlays,
+  applyLocalOverlayPipeline,
+  buildForegroundLayerSearchParams,
   isLocalHatAsset,
   isLocalOutfitAsset,
+  resolveForegroundForLocalOverlays,
   stripLocalOverlaysFromSearchParams,
 } from './localOverlays';
 
@@ -109,25 +111,54 @@ export async function fetchComposed2dBlob({
   pickerTilePathFn,
 }) {
   const resolvedBaseAsset = selectedAsset || 'AFA';
+  const localHat = isLocalHatAsset(hatAsset) ? hatAsset : '';
+  const localOutfit = isLocalOutfitAsset(secondAsset) ? secondAsset : '';
+  const {
+    fetchAssetType,
+    fetchThirdAsset,
+    foregroundHand,
+    foregroundExtra,
+  } = resolveForegroundForLocalOverlays({
+    assetType: resolvedBaseAsset,
+    thirdAssetType: thirdAsset || '',
+    localHat,
+    localOutfit,
+  });
   const queryParams = new URLSearchParams({
     tokenId: String(tokenId),
-    assetType: resolvedBaseAsset,
+    assetType: fetchAssetType,
     secondAssetType: secondAsset || '',
-    thirdAssetType: thirdAsset || '',
+    thirdAssetType: fetchThirdAsset || '',
     mouthAssetType: mouthAsset || '',
     eyesAssetType: eyesAsset || '',
     hatAssetType: hatAsset || '',
     clubAssetType: clubAsset || '',
   });
-  const localHat = isLocalHatAsset(hatAsset) ? hatAsset : '';
-  const localOutfit = isLocalOutfitAsset(secondAsset) ? secondAsset : '';
   stripLocalOverlaysFromSearchParams(queryParams);
   const endpointName = previewOnly ? 'get-asset-preview' : 'get-asset';
   const rawBlob = await fetchFromAnyBase(
     pickerTilePathFn(endpointName, queryParams.toString()),
     (response) => response.blob(),
   );
-  return compositeLocalOverlays(rawBlob, { localHat, localOutfit });
+  return applyLocalOverlayPipeline(rawBlob, {
+    localHat,
+    localOutfit,
+    foregroundHand,
+    foregroundExtra,
+    fetchForegroundBlob: foregroundHand || foregroundExtra
+      ? () => {
+        const fgQ = buildForegroundLayerSearchParams({
+          tokenId,
+          foregroundHand,
+          foregroundExtra,
+        });
+        return fetchFromAnyBase(
+          pickerTilePathFn(endpointName, fgQ.toString()),
+          (response) => response.blob(),
+        );
+      }
+      : null,
+  });
 }
 
 export function formatCgiButtonLabel({ cached, loading, generating, stage }) {
