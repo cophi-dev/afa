@@ -162,6 +162,74 @@ describe('vinylToyClient', () => {
   });
 });
 
+describe('cgiQuota VIP IP daily limits', () => {
+  const {
+    normalizeIp,
+    parseVipIps,
+    isVipIp,
+    readVipDailyLimit,
+    readDailyLimitForIp,
+    getUserQuotaState,
+    tryConsumeUserQuota,
+    resetQuotaStateForTests,
+    DEFAULT_DAILY_LIMIT,
+    DEFAULT_VIP_DAILY_LIMIT,
+  } = require('../../lib/cgiQuota');
+
+  afterEach(() => {
+    resetQuotaStateForTests();
+  });
+
+  it('normalizes IPv4-mapped IPv6 addresses', () => {
+    expect(normalizeIp('::ffff:1.2.3.4')).toBe('1.2.3.4');
+    expect(normalizeIp('  ::ffff:10.0.0.1  ')).toBe('10.0.0.1');
+  });
+
+  it('parses comma-separated VIP IPs with whitespace', () => {
+    const env = { CGI_VIP_IPS: ' 1.2.3.4 , , 5.6.7.8 ' };
+    expect(parseVipIps(env)).toEqual(['1.2.3.4', '5.6.7.8']);
+    expect(isVipIp('1.2.3.4', env)).toBe(true);
+    expect(isVipIp('5.6.7.8', env)).toBe(true);
+    expect(isVipIp('9.9.9.9', env)).toBe(false);
+  });
+
+  it('matches VIP when request IP is IPv4-mapped form of listed IPv4', () => {
+    const env = { CGI_VIP_IPS: '203.0.113.50' };
+    expect(isVipIp('::ffff:203.0.113.50', env)).toBe(true);
+    expect(readDailyLimitForIp('::ffff:203.0.113.50', env)).toBe(DEFAULT_VIP_DAILY_LIMIT);
+  });
+
+  it('uses default daily limit for non-VIP IPs', () => {
+    const env = { CGI_VIP_IPS: '1.2.3.4' };
+    expect(readDailyLimitForIp('8.8.8.8', env)).toBe(DEFAULT_DAILY_LIMIT);
+  });
+
+  it('honors custom CGI_VIP_DAILY_MAX for VIP IPs in quota state', async () => {
+    const env = {
+      CGI_VIP_IPS: '198.51.100.2',
+      CGI_VIP_DAILY_MAX: '7',
+    };
+    expect(readVipDailyLimit(env)).toBe(7);
+    const visitorKey = 'vip-test-key';
+    const state = await getUserQuotaState(visitorKey, { env, ip: '198.51.100.2' });
+    expect(state.limit).toBe(7);
+    expect(state.remaining).toBe(7);
+  });
+
+  it('allows more consumes for VIP than default visitor limit', async () => {
+    const env = { CGI_VIP_IPS: '10.0.0.1', CGI_VIP_DAILY_MAX: '3' };
+    const visitorKey = 'vip-consume-key';
+    expect((await tryConsumeUserQuota(visitorKey, { env, ip: '10.0.0.1' })).allowed).toBe(true);
+    expect((await tryConsumeUserQuota(visitorKey, { env, ip: '10.0.0.1' })).allowed).toBe(true);
+    expect((await tryConsumeUserQuota(visitorKey, { env, ip: '10.0.0.1' })).allowed).toBe(true);
+    const blocked = await tryConsumeUserQuota(visitorKey, { env, ip: '10.0.0.1' });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.limit).toBe(3);
+    const nonVip = await getUserQuotaState('other-key', { env, ip: '10.0.0.2' });
+    expect(nonVip.limit).toBe(DEFAULT_DAILY_LIMIT);
+  });
+});
+
 describe('cgiQuota global cap', () => {
   const {
     tryConsumeGlobalRenderQuota,
