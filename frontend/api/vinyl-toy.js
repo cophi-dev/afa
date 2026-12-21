@@ -251,9 +251,23 @@ module.exports = async (req, res) => {
       deadlineMs: DEFAULT_GEMINI_DEADLINE_MS,
     });
 
-    const consumedUser = await tryConsumeUserQuota(visitorKey, quotaOpts);
-    const consumedGlobal = await tryConsumeGlobalRenderQuota();
-    const quotaAfter = consumedUser.allowed ? consumedUser : await getUserQuotaState(visitorKey, quotaOpts);
+    let consumedUser;
+    let consumedGlobal;
+    try {
+      consumedUser = await tryConsumeUserQuota(visitorKey, quotaOpts);
+    } catch (quotaErr) {
+      console.warn('vinyl-toy user quota write failed after generation; continuing', quotaErr.message);
+      consumedUser = { allowed: true };
+    }
+    try {
+      consumedGlobal = await tryConsumeGlobalRenderQuota();
+    } catch (globalQuotaErr) {
+      console.warn('vinyl-toy global quota write failed after generation; continuing', globalQuotaErr.message);
+      consumedGlobal = { allowed: true };
+    }
+    const quotaAfter = consumedUser.allowed
+      ? (consumedUser.limit != null ? consumedUser : await getUserQuotaState(visitorKey, quotaOpts))
+      : await getUserQuotaState(visitorKey, quotaOpts);
 
     const outBuffer = Buffer.from(result.imageBase64, 'base64');
     writeMemoryLookCache(parsed.lookKey, result.mimeType, result.imageBase64);
