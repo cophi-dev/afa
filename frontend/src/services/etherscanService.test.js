@@ -1,4 +1,9 @@
-import { getMintedTokenIdsNewestFirst, processNFTStatuses } from './etherscanService';
+import {
+  getMintedTokenIdsNewestFirst,
+  buildMintDateRankMap,
+  sortTokenIdsByMintDate,
+  processNFTStatuses,
+} from './etherscanService';
 
 describe('getMintedTokenIdsNewestFirst', () => {
   it('returns unique token ids newest mint first', () => {
@@ -14,6 +19,19 @@ describe('getMintedTokenIdsNewestFirst', () => {
   it('returns an empty list for missing input', () => {
     expect(getMintedTokenIdsNewestFirst(null)).toEqual([]);
     expect(getMintedTokenIdsNewestFirst([])).toEqual([]);
+  });
+});
+
+describe('sortTokenIdsByMintDate', () => {
+  it('orders ids by on-chain mint time newest first', () => {
+    const rankMap = buildMintDateRankMap([
+      { tokenID: '814', timeStamp: '300' },
+      { tokenID: '9968', timeStamp: '100' },
+      { tokenID: '8349', timeStamp: '200' },
+    ]);
+    expect(
+      sortTokenIdsByMintDate([9968, 814, 8349, 9999], rankMap)
+    ).toEqual([814, 8349, 9968, 9999]);
   });
 });
 

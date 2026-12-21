@@ -27,6 +27,29 @@ export const getMintedTokenIdsNewestFirst = (transactions) => {
   return [...mintDateOrder].reverse();
 };
 
+/** Lower rank = newer mint (index in newest-first list). */
+export const buildMintDateRankMap = (transactions) => {
+  const newestFirst = getMintedTokenIdsNewestFirst(transactions);
+  const rank = new Map();
+  newestFirst.forEach((id, index) => {
+    rank.set(id, index);
+  });
+  return rank;
+};
+
+export const sortTokenIdsByMintDate = (ids, rankMap) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return [];
+  }
+  const ranks = rankMap instanceof Map ? rankMap : new Map();
+  return [...ids].sort((a, b) => {
+    const rankA = ranks.has(a) ? ranks.get(a) : Number.MAX_SAFE_INTEGER;
+    const rankB = ranks.has(b) ? ranks.get(b) : Number.MAX_SAFE_INTEGER;
+    if (rankA !== rankB) return rankA - rankB;
+    return b - a;
+  });
+};
+
 export const getAllTransactions = async () => {
   try {
     const response = await fetch(chainProxyUrl('/api/chain/transfers'));

@@ -1,7 +1,13 @@
 import { holdBackground, releaseBackground, backgroundHeld, onBackgroundRelease, fetchWithTimeout } from './utils/apiLane';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import './App.css';
-import { getAllTransactions, getMintedTokenIdsNewestFirst, checkTokenMintStatus } from './services/etherscanService';
+import {
+    getAllTransactions,
+    getMintedTokenIdsNewestFirst,
+    buildMintDateRankMap,
+    sortTokenIdsByMintDate,
+    checkTokenMintStatus,
+} from './services/etherscanService';
 import { debug, error as logError } from './utils/debug';
 import AssetStrip, { pickerTilePath } from './AssetStrip';
 import { track } from './utils/track';
@@ -659,6 +665,7 @@ function App() {
     const [mintedTokens, setMintedTokens] = useState(new Set());
     const [mintedTokenIds, setMintedTokenIds] = useState([]);
     const [mintGallerySort, setMintGallerySort] = useState(MINT_GALLERY_SORT.MINT_DATE);
+    const [mintDateRankMap, setMintDateRankMap] = useState(() => new Map());
     const [mintPreviewUrls, setMintPreviewUrls] = useState({});
     const [mintPreviewFailed, setMintPreviewFailed] = useState({});
     const [liveMintCount, setLiveMintCount] = useState(null);
@@ -897,6 +904,10 @@ function App() {
     const fetchMintedTokens = useCallback(async () => {
         const loadChainMintIds = async () => {
             const transactions = await getAllTransactions();
+            const rankMap = buildMintDateRankMap(transactions);
+            if (rankMap.size > 0) {
+                setMintDateRankMap(rankMap);
+            }
             return getMintedTokenIdsNewestFirst(transactions);
         };
 
@@ -952,10 +963,21 @@ function App() {
         if (mintGallerySort === MINT_GALLERY_SORT.TOKEN_ID) {
             return [...mintedTokenIds].sort((a, b) => a - b);
         }
-        return mintedTokenIds;
-    }, [mintedTokenIds, mintGallerySort]);
+        return sortTokenIdsByMintDate(mintedTokenIds, mintDateRankMap);
+    }, [mintedTokenIds, mintGallerySort, mintDateRankMap]);
 
-    // Update the useEffect to only call fetchMintedTokens
+    useEffect(() => {
+        let cancelled = false;
+        getAllTransactions()
+            .then((transactions) => {
+                if (cancelled) return;
+                const rankMap = buildMintDateRankMap(transactions);
+                if (rankMap.size > 0) setMintDateRankMap(rankMap);
+            })
+            .catch((error) => debug('Mint date rank load failed', error));
+        return () => { cancelled = true; };
+    }, []);
+
     useEffect(() => {
         fetchMintedTokens();
     }, [fetchMintedTokens]);
