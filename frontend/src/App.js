@@ -737,6 +737,43 @@ function App() {
     useEffect(() => { if (APEFEST_ENABLED) loadApefestFonts(); }, []);
     useEffect(() => { setDownloaded(false); }, [tokenId]);
 
+    const cgiBtnRef = useRef(null);
+    const cgiTiltReducedRef = useRef(false);
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const sync = () => { cgiTiltReducedRef.current = mq.matches; };
+        sync();
+        if (mq.addEventListener) {
+            mq.addEventListener('change', sync);
+            return () => mq.removeEventListener('change', sync);
+        }
+        return undefined;
+    }, []);
+    const handleCgiPointerMove = useCallback((e) => {
+        if (cgiTiltReducedRef.current || e.pointerType !== 'mouse') return;
+        const el = cgiBtnRef.current;
+        if (!el || el.disabled) return;
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        const py = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+        const rx = ((0.5 - py) * 7).toFixed(2);
+        const ry = ((px - 0.5) * 6).toFixed(2);
+        el.style.setProperty('--cta-rx', `${rx}deg`);
+        el.style.setProperty('--cta-ry', `${ry}deg`);
+        el.style.setProperty('--cta-gx', `${(px * 100).toFixed(1)}%`);
+        el.style.setProperty('--cta-gy', `${(py * 100).toFixed(1)}%`);
+    }, []);
+    const handleCgiPointerLeave = useCallback(() => {
+        const el = cgiBtnRef.current;
+        if (!el) return;
+        el.style.setProperty('--cta-rx', '0deg');
+        el.style.setProperty('--cta-ry', '0deg');
+        el.style.setProperty('--cta-gx', '50%');
+        el.style.setProperty('--cta-gy', '35%');
+    }, []);
+
     const clearVinylPreview = useCallback(() => {
         if (vinylToyUrlRef.current && vinylToyUrlRef.current.startsWith('blob:')) {
             URL.revokeObjectURL(vinylToyUrlRef.current);
@@ -2045,43 +2082,76 @@ function App() {
           {tokenId && !previewOnly && VINYL_TOY_UI_ENABLED && (
             <div className="preview-cgi-hero">
               <button
+                ref={cgiBtnRef}
                 type="button"
                 className={`preview-vinyl-toy preview-vinyl-toy--hero${cgiComboCachedKnown ? ' is-cached-free' : ''}${cgiQuotaExhausted ? ' is-quota-exhausted' : ''}${vinylToyLoading ? ' is-generating' : ''}${cgiCacheCheckPending ? ' is-cache-check' : ''}`}
                 onClick={handleGenerateVinylToy}
+                onPointerMove={handleCgiPointerMove}
+                onPointerLeave={handleCgiPointerLeave}
                 disabled={!previewActionsReady || vinylToyLoading || cgiQuotaExhausted}
                 aria-busy={vinylToyLoading || cgiCacheCheckPending || undefined}
+                aria-label={`${cgiHeroPrimaryLabel}${cgiHeroBadge ? ` — ${cgiHeroBadge}` : ''}`}
                 title={cgiComboCachedKnown
                   ? 'Load the saved Cinema CGI for this exact combo (free)'
                   : (cgiQuotaExhausted
                     ? 'No free renders left today for new combos (midnight UTC)'
                     : 'Feature-film CGI portrait (v7.2)')}
               >
-                <span className="preview-vinyl-toy__row">
-                  <svg className="preview-vinyl-toy__icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path
-                      d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8L12 3.5Z"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.65"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M12 3.5v17M4.5 8l7.5 4.5M19.5 8 12 12.5M4.5 16l7.5-4.5M19.5 16 12 11.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.2"
-                      strokeLinecap="round"
-                      opacity="0.85"
-                    />
-                  </svg>
-                  <span className="preview-vinyl-toy__label">{cgiHeroPrimaryLabel}</span>
-                  {cgiHeroBadge && (
-                    <span className="preview-vinyl-toy__badge">{cgiHeroBadge}</span>
+                <span className="cta-3d-plate">
+                  <span className="cta-3d-glare" aria-hidden="true" />
+                  <span className="cta-3d-rim" aria-hidden="true" />
+                  <span className="cta-3d-row">
+                    <span className="cta-3d-medallion" aria-hidden="true">
+                      <img
+                        className="cta-3d-medallion__img cta-3d-medallion__img--2d"
+                        src={`${process.env.PUBLIC_URL || ''}/cta/ape814-2d.webp`}
+                        alt=""
+                        width="192"
+                        height="192"
+                        decoding="async"
+                      />
+                      <img
+                        className="cta-3d-medallion__img cta-3d-medallion__img--3d"
+                        src={`${process.env.PUBLIC_URL || ''}/cta/ape814-3d.webp`}
+                        alt=""
+                        width="192"
+                        height="192"
+                        decoding="async"
+                      />
+                      <span className="cta-3d-seam" />
+                      <span className="cta-3d-tag cta-3d-tag--2d">2D</span>
+                      <span className="cta-3d-tag cta-3d-tag--3d">3D</span>
+                    </span>
+                    <span className="cta-3d-copy">
+                      <span className="cta-3d-kicker-row">
+                        <span className="cta-3d-kicker" aria-hidden="true">
+                          {cgiComboCachedKnown ? 'CINEMA CGI · v7.2' : '2D → 3D CGI · v7.2'}
+                        </span>
+                        {cgiHeroBadge && (
+                          <span className="preview-vinyl-toy__badge">
+                            <span className="preview-vinyl-toy__badge-dot" aria-hidden="true" />
+                            {cgiHeroBadge}
+                          </span>
+                        )}
+                      </span>
+                      <span className="preview-vinyl-toy__label">{cgiHeroPrimaryLabel}</span>
+                    </span>
+                    <span className="cta-3d-go" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" focusable="false">
+                        <path
+                          d="M3.5 8h9M8.75 3.75 13 8l-4.25 4.25"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </span>
+                  {(vinylToyLoading || cgiCacheCheckPending) && (
+                    <span className="preview-vinyl-toy__loading-bar" aria-hidden="true" />
                   )}
                 </span>
-                {(vinylToyLoading || cgiCacheCheckPending) && (
-                  <span className="preview-vinyl-toy__loading-bar" aria-hidden="true" />
-                )}
               </button>
               {cgiHeroMetaLine && (
                 <p className="preview-cgi-hero-meta" aria-live="polite">{cgiHeroMetaLine}</p>
