@@ -1,199 +1,82 @@
 const crypto = require('crypto');
 
 /** Bump when the transformation prompt changes (cache invalidation). */
-const PROMPT_VERSION = 'v4';
+const PROMPT_VERSION = 'v7.2-clean';
+const PROMPT_VERSION_LABEL = 'v7.2 clean';
 
 const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-3-pro-image-preview';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
+/** Legacy exports kept for tests that reference config shape. */
 const DEFAULT_RATE_BURST = 3;
 const DEFAULT_REFILL_MINUTES = 10;
-const DEFAULT_IP_DAILY_MAX = 7;
+const DEFAULT_IP_DAILY_MAX = 2;
 const DEFAULT_GLOBAL_DAILY_MAX = 100;
 
-/** @type {Map<string, { tokens: number, lastRefillAt: number, dailyCount: number, dailyDate: string }>} */
-const ipBuckets = new Map();
-
-/** @type {{ dailyCount: number, dailyDate: string }} */
-const globalQuota = { dailyCount: 0, dailyDate: '' };
-
 /** @type {Map<string, { mimeType: string, imageBase64: string, createdAt: number }>} */
-const resultCache = new Map();
-const CACHE_MAX_ENTRIES = 64;
+const memoryLookCache = new Map();
+const MEMORY_CACHE_MAX = 32;
+
+const CINEMA_CGI_PROMPT = [
+  'Transform this exact 2D ape PFP into a feature-film CGI character portrait (high-end VFX cinema / Unreal Engine 5 quality).',
+  'SILHOUETTE: Keep the EXACT 1:1 silhouette, head shape, ear size, muzzle shape, proportions and framing of the input image. Nothing gets bigger, rounder or puffier.',
+  'IDENTITY & TRAITS: Preserve 100% of every trait, color, accessory, prop and marking visible in the input: same fur/skin color and material, same eyes or eyewear, same headwear, same mouth expression, same earring if present, same clothing with exact colors and patterns. Do not drop, fuse, recolor or invent any item. Mouth props keep their exact shape and color (a green straw stays a green straw, a cigarette stays a cigarette, a pipe stays a pipe, a cigar stays a cigar, bubblegum stays bubblegum). Any printed text or logo stays crisp and spelled exactly as in the input. Facing straight toward the camera, centered, never turned sideways.',
+  'FUR: For furry apes, short-to-medium, tightly groomed, dense, sleek, tactile real ape fur with fine visible strands that hugs the exact contours of head, cheeks, ears and neck. ZERO puffiness, ZERO oversized tufts, no fluffy halo, no velvet or painted-on look. Natural fur depth along the edges with zero bright white rim-light outline or glowing cutout fringe.',
+  'SPECIAL SKINS (same silhouette and color zones): Robot / Death Bot / cyborg: brushed and machined metal plates with panel seams and micro-scratches. Solid Gold: real brushed and polished 24k gold fur/surface with readable detail, not washed out. Trippy / DMT / Noise: the exact same multicolor pattern as hyper-detailed sleek fur. Cheetah / leopard: sleek spotted fur with the same spot pattern. Zombie: keep the green decayed skin, wounds and stitches, with subtle patchy sleek fur on the intact green areas.',
+  'STRICT COLOR-ZONE LOCK: The muzzle/snout/mouth/chin and inner-ear hollows MUST keep their EXACT original color from the input (warm light beige/tan stays warm light beige/tan, also on zombie, robot, trippy and all other skins), with realistic leather-like skin pores and micro-creases. Never tint them with fur, zombie, green or surrounding colors.',
+  'MATERIALS: Accessories and clothes as real physical materials: optical glass, brushed and polished metal, real gold and gemstones, sequins, felt, wool, leather, woven cotton with crisp stitched seams.',
+  'BACKGROUND: Keep the EXACT background color and hue of the input as a smooth seamless studio cyclorama, with cool cinematic studio lighting: a smooth, seamless, ring-free radial studio glow behind the head (matching the input\'s exact brightness and hue, with zero visible circles, rings, or hard spotlight edges) and a clean edge vignette in that same hue. Never black, grey or another hue.',
+  'LIGHT & CAMERA: Dramatic directional cinematic key light with rich cinematic contrast, deep specular detail, and subtle, natural edge separation (no bright white cutout rim outline). Razor-sharp f/11 deep focus front to back, crisp micro-detail, zero bokeh, zero blur, no plastic, clay or vinyl-toy look. Square 1:1.',
+  'TOOTH COLOR RULE: preserve the exact tooth color from the 2D input. Clean bright white grin teeth stay clean bright white/ivory; never yellow, stain, darken or rot teeth on Zombie or any stylized ape unless the teeth are explicitly yellow, gold or colored in the 2D input.',
+  'FUR COLOR FIDELITY RULE: keep the exact fur color, hue and brightness value from the 2D input (Cream stays cream, White stays white, Tan stays tan, Gray stays gray, Pink stays pink, Gold stays gold, Zombie stays green zombie, DMT/Trippy keeps its exact pattern). NEVER default to, shift toward or darken into brown chimpanzee fur. Realistic fur texture, never a different fur color.',
+  'SUNGLASSES & EYES FIDELITY RULE: if the 2D ape wears dark or opaque sunglasses, keep the lenses dark/opaque or heavily tinted exactly like the input so no wide-open eyes show through. NEVER invent wide-open, round or staring eyes behind glasses. Whenever eyes are visible (or faintly visible behind tinted lenses), match the exact sleepy, half-lidded Bored Ape eyelid droop, eye color and gaze direction of the 2D input (bloodshot stays bloodshot, heart stays heart, bored stays heavy-lidded bored).',
+].join(' ');
 
 function readRateLimitConfig(env = process.env) {
-  const burst = Number.parseInt(env.VINYL_RATE_BURST || String(DEFAULT_RATE_BURST), 10);
-  const refillMinutes = Number.parseInt(env.VINYL_REFILL_MINUTES || String(DEFAULT_REFILL_MINUTES), 10);
-  const ipDailyMax = Number.parseInt(env.VINYL_IP_DAILY_MAX || String(DEFAULT_IP_DAILY_MAX), 10);
-  const globalDailyMax = Number.parseInt(env.VINYL_GLOBAL_DAILY_MAX || String(DEFAULT_GLOBAL_DAILY_MAX), 10);
+  const parsed = Number.parseInt(env.CGI_USER_DAILY_MAX || '2', 10);
+  const ipDailyMax = Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_IP_DAILY_MAX;
   return {
-    burst: Number.isFinite(burst) && burst > 0 ? burst : DEFAULT_RATE_BURST,
-    refillMs: (Number.isFinite(refillMinutes) && refillMinutes > 0 ? refillMinutes : DEFAULT_REFILL_MINUTES) * 60 * 1000,
-    ipDailyMax: Number.isFinite(ipDailyMax) && ipDailyMax > 0 ? ipDailyMax : DEFAULT_IP_DAILY_MAX,
-    globalDailyMax: Number.isFinite(globalDailyMax) && globalDailyMax > 0 ? globalDailyMax : DEFAULT_GLOBAL_DAILY_MAX,
+    burst: DEFAULT_RATE_BURST,
+    refillMs: DEFAULT_REFILL_MINUTES * 60 * 1000,
+    ipDailyMax,
+    globalDailyMax: DEFAULT_GLOBAL_DAILY_MAX,
   };
 }
 
-function utcDateKey(nowMs) {
-  return new Date(nowMs).toISOString().slice(0, 10);
+function sha256Hex(text) {
+  return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
 }
 
-function nextUtcMidnightIso(nowMs) {
-  const d = new Date(nowMs);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0, 0, 0)).toISOString();
-}
-
-function secondsUntilUtcMidnight(nowMs) {
-  const next = Date.parse(nextUtcMidnightIso(nowMs));
-  return Math.max(1, Math.ceil((next - nowMs) / 1000));
-}
-
-function resetDailyCountersIfNeeded(state, utcDay) {
-  if (state.dailyDate !== utcDay) {
-    state.dailyDate = utcDay;
-    state.dailyCount = 0;
+function normalizeOverlayList(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((v) => String(v).trim()).filter(Boolean);
   }
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.split(',').map((v) => v.trim()).filter(Boolean);
+  }
+  return [];
 }
 
-function createIpBucket(config, nowMs) {
-  return {
-    tokens: config.burst,
-    lastRefillAt: nowMs,
-    dailyCount: 0,
-    dailyDate: utcDateKey(nowMs),
-  };
+function sortedOverlaysString(overlays) {
+  const list = normalizeOverlayList(overlays);
+  return [...list].sort().join(',');
 }
 
-function refillIpTokens(bucket, config, nowMs) {
-  const elapsed = Math.max(0, nowMs - bucket.lastRefillAt);
-  if (elapsed > 0) {
-    bucket.tokens = Math.min(config.burst, bucket.tokens + (elapsed / config.refillMs));
-    bucket.lastRefillAt = nowMs;
-  }
+function buildLookCacheKey(apeId, overlays) {
+  const sorted = sortedOverlaysString(overlays);
+  return sha256Hex(`v7.2-clean:${String(apeId)}:${sorted}`);
 }
 
-function minutesUntilNextToken(bucket, config) {
-  if (bucket.tokens >= 1) return 0;
-  const deficit = 1 - bucket.tokens;
-  return Math.max(1, Math.ceil((deficit * config.refillMs) / (60 * 1000)));
-}
-
-function buildRateLimitDenial({ reason, retryAfterSec, retryAfterMinutes, message, dailyLimitResetsAt }) {
-  return {
-    allowed: false,
-    reason,
-    retryAfterSec,
-    retryAfterMinutes,
-    message,
-    dailyLimitResetsAt,
-  };
-}
-
-function formatRateLimitMessage(denial) {
-  if (!denial || denial.allowed) return '';
-  if (denial.reason === 'global_daily_limit') {
-    return denial.message
-      || `Today's studio generation cap is reached. Try again after midnight UTC (${denial.dailyLimitResetsAt || 'next UTC day'}).`;
-  }
-  if (denial.reason === 'ip_daily_limit') {
-    return denial.message
-      || `Daily limit reached for your network. Resets at midnight UTC (${denial.dailyLimitResetsAt || 'next UTC day'}).`;
-  }
-  const mins = denial.retryAfterMinutes || Math.max(1, Math.ceil((denial.retryAfterSec || 60) / 60));
-  return denial.message
-    || `You've used your quick generations. Next slot unlocks in about ${mins} minute${mins === 1 ? '' : 's'}.`;
-}
-
-/**
- * Consumes one paid generation slot (call only for uncached Gemini requests).
- */
-function tryConsumeGenerationSlot(ip, options = {}) {
-  const nowMs = options.nowMs != null ? options.nowMs : Date.now();
-  const config = options.config || readRateLimitConfig(options.env);
-  const utcDay = utcDateKey(nowMs);
-  const dailyLimitResetsAt = nextUtcMidnightIso(nowMs);
-
-  resetDailyCountersIfNeeded(globalQuota, utcDay);
-  if (globalQuota.dailyCount >= config.globalDailyMax) {
-    const retryAfterSec = secondsUntilUtcMidnight(nowMs);
-    return buildRateLimitDenial({
-      reason: 'global_daily_limit',
-      retryAfterSec,
-      retryAfterMinutes: Math.ceil(retryAfterSec / 60),
-      dailyLimitResetsAt,
-      message: `Today's global 3D Vinyl generation cap (${config.globalDailyMax}/day) is reached. Try again after midnight UTC.`,
-    });
-  }
-
-  const key = ip || 'unknown';
-  let bucket = ipBuckets.get(key);
-  if (!bucket) {
-    bucket = createIpBucket(config, nowMs);
-    ipBuckets.set(key, bucket);
-  }
-  resetDailyCountersIfNeeded(bucket, utcDay);
-
-  if (bucket.dailyCount >= config.ipDailyMax) {
-    const retryAfterSec = secondsUntilUtcMidnight(nowMs);
-    return buildRateLimitDenial({
-      reason: 'ip_daily_limit',
-      retryAfterSec,
-      retryAfterMinutes: Math.ceil(retryAfterSec / 60),
-      dailyLimitResetsAt,
-      message: `Daily limit for your network (${config.ipDailyMax}/day) is reached. Resets at midnight UTC.`,
-    });
-  }
-
-  refillIpTokens(bucket, config, nowMs);
-
-  if (bucket.tokens < 1) {
-    const deficit = 1 - bucket.tokens;
-    const retryAfterSec = Math.max(1, Math.ceil((deficit * config.refillMs) / 1000));
-    const retryAfterMinutes = minutesUntilNextToken(bucket, config);
-    return buildRateLimitDenial({
-      reason: 'bucket_empty',
-      retryAfterSec,
-      retryAfterMinutes,
-      message: `You've used your ${config.burst} quick generations. Next slot unlocks in about ${retryAfterMinutes} minute${retryAfterMinutes === 1 ? '' : 's'}.`,
-    });
-  }
-
-  bucket.tokens -= 1;
-  bucket.dailyCount += 1;
-  globalQuota.dailyCount += 1;
-  ipBuckets.set(key, bucket);
-  return {
-    allowed: true,
-    reason: null,
-    tokensRemaining: Math.floor(bucket.tokens),
-    ipDailyRemaining: config.ipDailyMax - bucket.dailyCount,
-    globalDailyRemaining: config.globalDailyMax - globalQuota.dailyCount,
-  };
+/** @deprecated image-hash cache; prefer buildLookCacheKey for durable blob cache */
+function cacheKeyForImage(imageBuffer) {
+  return `${sha256Hex(imageBuffer)}:${PROMPT_VERSION}`;
 }
 
 function buildVinylToyPrompt() {
-  return [
-    'Convert the attached flat 2D illustrated character portrait into a flagship, museum-grade photograph of a REAL limited-edition luxury designer vinyl art toy bust — never a retouched 2D illustration.',
-    'Style target: highest-end Superplastic / Mighty Jaxx / KAWS / Pop Mart collector figure; commercial studio macro product photography at dead-on front-facing eye-level symmetry; 85mm lens; centered bust/waist-up.',
-    'CRITICAL — ZERO 2D art on the ENTIRE sculpt (face, ears, snout, teeth, neck, clothing, every layer): no black ink outlines, comic linework, hand-drawn strokes, cel bands, or flat illustration shading. Rebuild every anatomical and costume element as precision injection-molded / rotocast vinyl geometry with crisp firm edges, sharp creases, and tight paint-mask boundaries — never soft, mushy, melty, doughy, clay-like, or plasticine.',
-    'Trait fidelity (1:1): preserve every trait exactly as composed in the input — all activated editor layers, custom outfits, hats, eyewear, hands, mouth, eyes, patterns, floating comic props, overlay effects, printed clothing graphics, small accessories, colors, expression, proportions, silhouette, and the exact background hue. Do not drop, blur, simplify, invent, remove, or rename any detail.',
-    'Tack-sharp deep focus: commercial studio macro at f/11 with ZERO blur and ZERO shallow depth of field; edge-to-edge critical sharpness from ear tips and hat brim through hoodie prints, teeth, snout wrinkles, and every foreground prop — nothing soft or out of focus.',
-    'Flagship multi-point studio lighting: crisp overhead commercial softbox key; clean dual rim lights tracing the full silhouette (ears, hat brim, shoulders) with sculptural sheen; defined contact shadows and readable occlusion in crevices (mouth, collar, fabric folds) without muddy softness. Background: smooth subtle studio cyclorama gradient in the same hue family as the reference — never a flat solid fill.',
-    'Precision collector vinyl craftsmanship: satin-matte molded vinyl with subtle tactile micro-grain; defined sculpted fur tufts; crisp paint boundaries between color blocks; zero rough or muddy imperfections.',
-    'Clean prop, overlay, and print separation: any foreground props, floating objects, comic slap/action effects, swirl trails, or graphic prints on clothing must render as razor-sharp, structurally separate elements — crisp solid molded props with clean shadow separation (never fusing or melting into cheeks or skin); silkscreened/printed hoodie and shirt graphics stay sharp and legible on fabric folds.',
-    'High-contrast luxury materials: mirror-gloss lacquered resin on eyewear lenses with crisp specular studio reflections (never flat dark plastic); porcelain-gloss enamel teeth preserving crisp fangs and mouth detail; rich electroplated/anodized sheen on gold, chrome, crowns, chains, studs, jewels; thick molded vinyl/fabric folds with crisp painted seams on jackets, collars, hats, and accessories.',
-    'Output: one hero product photo of the vinyl toy only. No camera UI, watermarks, or typography overlays added to the scene.',
-  ].join(' ');
-}
-
-function sha256Hex(buffer) {
-  return crypto.createHash('sha256').update(buffer).digest('hex');
-}
-
-function cacheKeyForImage(imageBuffer) {
-  return `${sha256Hex(imageBuffer)}:${PROMPT_VERSION}`;
+  return CINEMA_CGI_PROMPT;
 }
 
 function getClientIp(req) {
@@ -208,18 +91,28 @@ function getClientIp(req) {
   return (socket && socket.remoteAddress) || 'unknown';
 }
 
-function readCachedResult(key) {
-  const hit = resultCache.get(key);
+function readMemoryLookCache(key) {
+  const hit = memoryLookCache.get(key);
   if (!hit) return null;
   return { mimeType: hit.mimeType, imageBase64: hit.imageBase64 };
 }
 
-function writeCachedResult(key, mimeType, imageBase64) {
-  if (resultCache.size >= CACHE_MAX_ENTRIES) {
-    const oldestKey = resultCache.keys().next().value;
-    if (oldestKey) resultCache.delete(oldestKey);
+function writeMemoryLookCache(key, mimeType, imageBase64) {
+  if (memoryLookCache.size >= MEMORY_CACHE_MAX) {
+    const oldestKey = memoryLookCache.keys().next().value;
+    if (oldestKey) memoryLookCache.delete(oldestKey);
   }
-  resultCache.set(key, { mimeType, imageBase64, createdAt: Date.now() });
+  memoryLookCache.set(key, { mimeType, imageBase64, createdAt: Date.now() });
+}
+
+/** @deprecated use readMemoryLookCache */
+function readCachedResult(key) {
+  return readMemoryLookCache(key);
+}
+
+/** @deprecated use writeMemoryLookCache */
+function writeCachedResult(key, mimeType, imageBase64) {
+  writeMemoryLookCache(key, mimeType, imageBase64);
 }
 
 function parseImagePayload(body) {
@@ -246,7 +139,13 @@ function parseImagePayload(body) {
   if (buffer.length > MAX_IMAGE_BYTES) {
     return { error: 'image_too_large' };
   }
-  return { mimeType, buffer };
+  const apeId = body.apeId != null ? String(body.apeId).trim() : '';
+  if (!apeId) {
+    return { error: 'missing_ape_id' };
+  }
+  const overlays = normalizeOverlayList(body.overlays);
+  const lookKey = buildLookCacheKey(apeId, overlays);
+  return { mimeType, buffer, apeId, overlays, lookKey };
 }
 
 function extractGeminiImage(responseJson) {
@@ -324,15 +223,71 @@ async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, image
   return extracted;
 }
 
+function formatRateLimitMessage(denial) {
+  if (!denial || denial.allowed !== false) return '';
+  if (denial.message) return denial.message;
+  if (denial.reason === 'render_global_daily_limit') {
+    return denial.message
+      || 'Daily 3D render pool is full for today — cached renders are still free, fresh renders reset tomorrow!';
+  }
+  if (denial.reason === 'user_daily_limit') {
+    const reset = denial.resetAt ? ` Resets ${denial.resetAt} (midnight UTC).` : ' Resets at midnight UTC.';
+    return `Daily Cinema CGI render limit reached.${reset}`;
+  }
+  return 'Generation limit reached. Please try again later.';
+}
+
+/**
+ * @deprecated use cgiQuota.tryConsumeUserQuota — sync helper for legacy tests only.
+ */
+function tryConsumeGenerationSlot(ip, options = {}) {
+  const { buildVisitorKey, readDailyLimit, nextUtcMidnightIso, secondsUntilUtcMidnight } = require('./cgiQuota');
+  const visitorKey = buildVisitorKey(`legacy-test:${ip}`, ip);
+  const nowMs = options.nowMs != null ? options.nowMs : Date.now();
+  const config = options.config || readRateLimitConfig(options.env);
+  const limit = config.ipDailyMax != null ? config.ipDailyMax : readDailyLimit(options.env);
+  const memoryStore = options._testMemoryStore || (tryConsumeGenerationSlot._memoryStore = tryConsumeGenerationSlot._memoryStore || new Map());
+  const utcDay = new Date(nowMs).toISOString().slice(0, 10);
+  const key = `${visitorKey}:${utcDay}`;
+  const used = memoryStore.get(key) || 0;
+  if (used >= limit) {
+    return {
+      allowed: false,
+      reason: 'user_daily_limit',
+      retryAfterSec: secondsUntilUtcMidnight(nowMs),
+      resetAt: nextUtcMidnightIso(nowMs),
+      limit,
+      used,
+      remaining: 0,
+    };
+  }
+  memoryStore.set(key, used + 1);
+  return {
+    allowed: true,
+    limit,
+    used: used + 1,
+    remaining: Math.max(0, limit - used - 1),
+    resetAt: nextUtcMidnightIso(nowMs),
+  };
+}
+
 function resetVinylToyStateForTests() {
-  ipBuckets.clear();
-  globalQuota.dailyCount = 0;
-  globalQuota.dailyDate = '';
-  resultCache.clear();
+  memoryLookCache.clear();
+  if (tryConsumeGenerationSlot._memoryStore) {
+    tryConsumeGenerationSlot._memoryStore.clear();
+  }
+  try {
+    const { resetQuotaStateForTests } = require('./cgiQuota');
+    resetQuotaStateForTests();
+  } catch (e) {
+    // ignore
+  }
 }
 
 module.exports = {
   PROMPT_VERSION,
+  PROMPT_VERSION_LABEL,
+  CINEMA_CGI_PROMPT,
   DEFAULT_GEMINI_IMAGE_MODEL,
   DEFAULT_RATE_BURST,
   DEFAULT_REFILL_MINUTES,
@@ -342,12 +297,17 @@ module.exports = {
   readRateLimitConfig,
   buildVinylToyPrompt,
   sha256Hex,
+  buildLookCacheKey,
+  sortedOverlaysString,
+  normalizeOverlayList,
   cacheKeyForImage,
   getClientIp,
   tryConsumeGenerationSlot,
   formatRateLimitMessage,
   readCachedResult,
   writeCachedResult,
+  readMemoryLookCache,
+  writeMemoryLookCache,
   parseImagePayload,
   extractGeminiImage,
   buildGeminiGenerationConfig,

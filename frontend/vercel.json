@@ -39,6 +39,9 @@
     },
     "api/vinyl-toy.js": {
       "maxDuration": 60
+    },
+    "api/render-3d.js": {
+      "maxDuration": 10
     }
   }
 }

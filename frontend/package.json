@@ -7,6 +7,8 @@
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^13.4.0",
     "@testing-library/user-event": "^13.5.0",
+    "@vercel/blob": "^3.0.0",
+    "@vercel/kv": "^3.0.0",
     "env-cmd": "^10.1.0",
     "ethers": "^5.7.2",
     "gifenc": "^1.0.3",
@@ -25,6 +27,7 @@
     "build": "react-scripts build",
     "build:local": "env-cmd -f .env.production react-scripts build",
     "generate-favicon": "node scripts/generate-favicon.mjs",
+    "seed-3d-cache": "node scripts/seed-3d-cache.mjs",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },
