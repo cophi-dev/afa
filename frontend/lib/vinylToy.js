@@ -156,14 +156,127 @@ function parseImagePayload(body) {
   return { mimeType, buffer, apeId, overlays, lookKey };
 }
 
+const GEMINI_HARD_BLOCK_FINISH_REASONS = new Set([
+  'SAFETY',
+  'RECITATION',
+  'BLOCKLIST',
+  'PROHIBITED_CONTENT',
+  'SPII',
+  'LANGUAGE',
+]);
+
+const RETRYABLE_GEMINI_HTTP_STATUSES = new Set([500, 502, 503, 504]);
+const RETRYABLE_GEMINI_EXTRACT_ERRORS = new Set([
+  'gemini_no_candidates',
+  'gemini_no_parts',
+  'gemini_no_image',
+]);
+
+const DEFAULT_GEMINI_MAX_ATTEMPTS = 3;
+const DEFAULT_GEMINI_RETRY_BACKOFF_MS = [800, 1200];
+/** Stay under Vercel `maxDuration` (60s) with room for quota + response serialization. */
+const DEFAULT_GEMINI_DEADLINE_MS = 52000;
+
+function getGeminiDiagnostics(responseJson) {
+  if (!responseJson || typeof responseJson !== 'object') {
+    return {
+      finishReason: undefined,
+      blockReason: undefined,
+      candidateCount: 0,
+    };
+  }
+  const candidates = responseJson.candidates;
+  const first = Array.isArray(candidates) && candidates.length ? candidates[0] : null;
+  const promptFeedback = responseJson.promptFeedback || responseJson.prompt_feedback;
+  return {
+    finishReason: first && (first.finishReason || first.finish_reason),
+    blockReason: promptFeedback && (promptFeedback.blockReason || promptFeedback.block_reason),
+    candidateCount: Array.isArray(candidates) ? candidates.length : 0,
+  };
+}
+
+function isHardBlockedGeminiResponse(responseJson) {
+  const { finishReason, blockReason } = getGeminiDiagnostics(responseJson);
+  if (blockReason) return true;
+  if (finishReason && GEMINI_HARD_BLOCK_FINISH_REASONS.has(String(finishReason))) return true;
+  return false;
+}
+
+function isRetryableGeminiHttpStatus(status) {
+  return RETRYABLE_GEMINI_HTTP_STATUSES.has(Number(status));
+}
+
+function isRetryableGeminiError(err, responseJson) {
+  if (!err) return false;
+  if (err.name === 'AbortError') return false;
+  if (responseJson && isHardBlockedGeminiResponse(responseJson)) return false;
+  const status = Number(err.status);
+  if (Number.isFinite(status)) {
+    if (status === 429) return false;
+    if (isRetryableGeminiHttpStatus(status)) return true;
+    return false;
+  }
+  const msg = String(err.message || '');
+  if (RETRYABLE_GEMINI_EXTRACT_ERRORS.has(msg)) return true;
+  if (msg.startsWith('gemini_invalid_json:')) {
+    const code = Number(msg.split(':')[1]);
+    if (isRetryableGeminiHttpStatus(code)) return true;
+  }
+  if (msg === 'fetch failed') return true;
+  if (err.code === 'ECONNRESET' || err.code === 'ETIMEDOUT' || err.code === 'ENOTFOUND') return true;
+  return false;
+}
+
+function sleepMs(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      const abortErr = new Error('Aborted');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    if (signal) {
+      signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        const abortErr = new Error('Aborted');
+        abortErr.name = 'AbortError';
+        reject(abortErr);
+      }, { once: true });
+    }
+  });
+}
+
+function linkedAbortSignal(outerSignal, attemptMs) {
+  const controller = new AbortController();
+  let timer;
+  const onAbort = () => controller.abort();
+  if (outerSignal) {
+    if (outerSignal.aborted) {
+      controller.abort();
+    } else {
+      outerSignal.addEventListener('abort', onAbort, { once: true });
+    }
+  }
+  if (attemptMs > 0) {
+    timer = setTimeout(() => controller.abort(), attemptMs);
+  }
+  const cleanup = () => {
+    if (timer) clearTimeout(timer);
+    if (outerSignal) outerSignal.removeEventListener('abort', onAbort);
+  };
+  controller.signal.addEventListener('abort', cleanup, { once: true });
+  return controller.signal;
+}
+
 function extractGeminiImage(responseJson) {
   const candidates = responseJson && responseJson.candidates;
   if (!Array.isArray(candidates) || !candidates.length) {
-    return { error: 'gemini_no_candidates' };
+    return { error: 'gemini_no_candidates', diagnostics: getGeminiDiagnostics(responseJson) };
   }
   const parts = candidates[0].content && candidates[0].content.parts;
   if (!Array.isArray(parts)) {
-    return { error: 'gemini_no_parts' };
+    return { error: 'gemini_no_parts', diagnostics: getGeminiDiagnostics(responseJson) };
   }
   for (const part of parts) {
     const inline = part.inlineData || part.inline_data;
@@ -172,7 +285,7 @@ function extractGeminiImage(responseJson) {
       return { mimeType, imageBase64: inline.data };
     }
   }
-  return { error: 'gemini_no_image' };
+  return { error: 'gemini_no_image', diagnostics: getGeminiDiagnostics(responseJson) };
 }
 
 function buildGeminiGenerationConfig(model) {
@@ -188,7 +301,15 @@ function buildGeminiGenerationConfig(model) {
   return generationConfig;
 }
 
-async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, imageBase64, signal }) {
+async function callGeminiImageTransform({
+  apiKey,
+  model,
+  prompt,
+  mimeType,
+  imageBase64,
+  signal,
+  attempt = 1,
+}) {
   const url = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const payload = {
     contents: [{
@@ -200,25 +321,45 @@ async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, image
     generationConfig: buildGeminiGenerationConfig(model),
   };
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  const startedAt = Date.now();
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    err.attempt = attempt;
+    err.elapsedMs = Date.now() - startedAt;
+    throw err;
+  }
 
   const text = await response.text();
   let json;
   try {
     json = JSON.parse(text);
   } catch (e) {
-    throw new Error(`gemini_invalid_json:${response.status}`);
+    const err = new Error(`gemini_invalid_json:${response.status}`);
+    err.status = response.status;
+    err.attempt = attempt;
+    err.elapsedMs = Date.now() - startedAt;
+    err.geminiResponse = null;
+    throw err;
   }
+
+  const diagnostics = getGeminiDiagnostics(json);
 
   if (!response.ok) {
     const message = (json.error && json.error.message) || text.slice(0, 200);
     const err = new Error(`gemini_http_${response.status}:${message}`);
     err.status = response.status;
+    err.attempt = attempt;
+    err.elapsedMs = Date.now() - startedAt;
+    err.geminiResponse = json;
+    err.diagnostics = diagnostics;
     throw err;
   }
 
@@ -226,9 +367,76 @@ async function callGeminiImageTransform({ apiKey, model, prompt, mimeType, image
   if (extracted.error) {
     const err = new Error(extracted.error);
     err.status = 502;
+    err.attempt = attempt;
+    err.elapsedMs = Date.now() - startedAt;
+    err.geminiResponse = json;
+    err.diagnostics = extracted.diagnostics || diagnostics;
     throw err;
   }
-  return extracted;
+  return { ...extracted, attempt, elapsedMs: Date.now() - startedAt };
+}
+
+async function callGeminiImageTransformWithRetry(options) {
+  const {
+    maxAttempts = DEFAULT_GEMINI_MAX_ATTEMPTS,
+    backoffMs = DEFAULT_GEMINI_RETRY_BACKOFF_MS,
+    deadlineMs = DEFAULT_GEMINI_DEADLINE_MS,
+    signal,
+    ...callParams
+  } = options;
+
+  const startedAt = Date.now();
+  let lastError;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const elapsed = Date.now() - startedAt;
+    const remaining = deadlineMs - elapsed;
+    if (remaining <= 500) break;
+
+    const attemptSignal = linkedAbortSignal(signal, remaining);
+    try {
+      return await callGeminiImageTransform({
+        ...callParams,
+        signal: attemptSignal,
+        attempt,
+      });
+    } catch (err) {
+      lastError = err;
+      const responseJson = err && err.geminiResponse;
+      const retryable = isRetryableGeminiError(err, responseJson);
+      const diagnostics = (err && err.diagnostics) || getGeminiDiagnostics(responseJson);
+      console.warn('gemini_image_transform_attempt_failed', {
+        attempt,
+        maxAttempts,
+        elapsedMs: Date.now() - startedAt,
+        retryable,
+        message: err && err.message,
+        status: err && err.status,
+        finishReason: diagnostics.finishReason,
+        blockReason: diagnostics.blockReason,
+      });
+      if (!retryable || attempt >= maxAttempts) {
+        err.totalElapsedMs = Date.now() - startedAt;
+        err.attempts = attempt;
+        throw err;
+      }
+      const pause = backoffMs[attempt - 1] != null ? backoffMs[attempt - 1] : 1000;
+      if (Date.now() - startedAt + pause >= deadlineMs) {
+        err.totalElapsedMs = Date.now() - startedAt;
+        err.attempts = attempt;
+        throw err;
+      }
+      await sleepMs(pause, signal);
+    }
+  }
+
+  if (lastError) {
+    lastError.totalElapsedMs = Date.now() - startedAt;
+    throw lastError;
+  }
+  const err = new Error('gemini_retry_budget_exhausted');
+  err.status = 504;
+  throw err;
 }
 
 function formatRateLimitMessage(denial) {
@@ -320,5 +528,12 @@ module.exports = {
   extractGeminiImage,
   buildGeminiGenerationConfig,
   callGeminiImageTransform,
+  callGeminiImageTransformWithRetry,
+  getGeminiDiagnostics,
+  isHardBlockedGeminiResponse,
+  isRetryableGeminiError,
+  DEFAULT_GEMINI_MAX_ATTEMPTS,
+  DEFAULT_GEMINI_RETRY_BACKOFF_MS,
+  DEFAULT_GEMINI_DEADLINE_MS,
   resetVinylToyStateForTests,
 };
