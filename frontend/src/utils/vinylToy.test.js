@@ -42,6 +42,7 @@ describe('vinylToy lib', () => {
     expect(prompt).toContain('feature-film CGI');
     expect(prompt).toContain('Unreal Engine 5');
     expect(prompt).not.toContain('Superplastic');
+    expect(prompt).toContain('EARRINGS & ACCESSORIES LOCK');
   });
 
   it('defaults user daily cap to 2 renders', () => {
