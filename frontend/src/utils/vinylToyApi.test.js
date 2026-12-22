@@ -1,20 +1,22 @@
 const mockGeneratedB64 = Buffer.from('generated-png').toString('base64');
 
 jest.mock('../../lib/cgiBlobStore', () => ({
-  readCachedLookRender: jest.fn().mockResolvedValue(null),
-  persistLookRender: jest.fn().mockResolvedValue(null),
+  readCachedLookRender: jest.fn(() => Promise.resolve(null)),
+  persistLookRender: jest.fn(() => Promise.resolve(null)),
   fetchImageBase64FromUrl: jest.fn(),
-  isBlobConfigured: jest.fn().mockReturnValue(false),
+  isBlobConfigured: jest.fn(() => false),
 }));
 
 jest.mock('../../lib/vinylToy', () => {
   const actual = jest.requireActual('../../lib/vinylToy');
+  const mockGeminiResult = {
+    mimeType: 'image/png',
+    imageBase64: Buffer.from('generated-png').toString('base64'),
+  };
   return {
     ...actual,
-    callGeminiImageTransform: jest.fn().mockResolvedValue({
-      mimeType: 'image/png',
-      imageBase64: Buffer.from('generated-png').toString('base64'),
-    }),
+    callGeminiImageTransform: jest.fn().mockResolvedValue(mockGeminiResult),
+    callGeminiImageTransformWithRetry: jest.fn().mockResolvedValue(mockGeminiResult),
     getClientIp: jest.fn().mockReturnValue('127.0.0.1'),
   };
 });
@@ -29,7 +31,11 @@ jest.mock('../../lib/cgiQuota', () => {
 });
 
 const vinylToyHandler = require('../../api/vinyl-toy');
-const { callGeminiImageTransform } = require('../../lib/vinylToy');
+const { callGeminiImageTransformWithRetry } = require('../../lib/vinylToy');
+const {
+  persistLookRender,
+  readCachedLookRender,
+} = require('../../lib/cgiBlobStore');
 const { tryConsumeUserQuota, tryConsumeGlobalRenderQuota, resetQuotaStateForTests } = require('../../lib/cgiQuota');
 
 function mockRes() {
@@ -58,8 +64,10 @@ describe('POST /api/vinyl-toy handler', () => {
   beforeEach(() => {
     resetQuotaStateForTests();
     process.env.GEMINI_API_KEY = 'test-gemini-key';
-    callGeminiImageTransform.mockReset();
-    callGeminiImageTransform.mockResolvedValue({
+    readCachedLookRender.mockImplementation(() => Promise.resolve(null));
+    persistLookRender.mockImplementation(() => Promise.resolve(null));
+    callGeminiImageTransformWithRetry.mockReset();
+    callGeminiImageTransformWithRetry.mockResolvedValue({
       mimeType: 'image/png',
       imageBase64: mockGeneratedB64,
     });
@@ -89,7 +97,7 @@ describe('POST /api/vinyl-toy handler', () => {
     const res = mockRes();
     await vinylToyHandler(req, res);
 
-    expect(callGeminiImageTransform).toHaveBeenCalled();
+    expect(callGeminiImageTransformWithRetry).toHaveBeenCalled();
     expect(tryConsumeUserQuota).toHaveBeenCalled();
     expect(tryConsumeGlobalRenderQuota).toHaveBeenCalled();
     expect(res.statusCode).toBe(200);
