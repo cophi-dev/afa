@@ -104,7 +104,6 @@ export function mergeShowcaseLook(base, patch) {
 export function activeOptionId(category, look) {
   const cat = SHOWCASE_CATEGORIES.find((c) => c.id === category);
   if (!cat) return 'default';
-  const current = look[category] || '';
   const match = cat.options.find((opt) => (look[category] || '') === (opt.patch[category] || ''));
   return match ? match.id : cat.options[0].id;
 }
