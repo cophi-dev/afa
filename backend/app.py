@@ -424,7 +424,7 @@ def add_asset(image, asset_type, asset_dict, target_size=None):
         print(f"Error processing {asset_type}: {e}")
     return image
     
-CLAIM_URL = 'https://www.apefacingapes.com/claim'
+CLAIM_URL = 'https://afa-editor.app/claim'
 CONTRACT_ADDRESS = '0xfAa0e99EF34Eae8b288CFEeAEa4BF4f5B5f2eaE7'
 MINT_PROGRESS_API_URL = os.environ.get('MINT_PROGRESS_API_URL', 'https://afa-mint-progress.vercel.app/api/mints')
 ETHERSCAN_API_KEY = os.environ.get('ETHERSCAN_API_KEY', '')
