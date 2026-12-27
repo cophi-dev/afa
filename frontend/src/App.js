@@ -98,7 +98,7 @@ function OverviewLoopVideo() {
 }
 
 const DEFAULT_API_URL = 'https://afa-editor.ew.r.appspot.com';
-const MINT_SITE_URL = 'https://www.apefacingapes.com';
+const MINT_SITE_URL = '/claim';
 const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
 const PREVIEW_CONCURRENCY = 2;
 const PREVIEW_RETRIES = 2;
@@ -455,8 +455,8 @@ function Footer() {
                 <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer">
                     Mint progress: afa-mint-progress.vercel.app
                 </a>
-                <a href={`${MINT_SITE_URL}/`} target="_blank" rel="noopener noreferrer">
-                    Mint on apefacingapes.com
+                <a href={MINT_SITE_URL}>
+                    Mint & Claim on afa-editor.app
                 </a>
             </nav>
         </footer>
