@@ -1,9 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ethers } from 'ethers';
 import SiteBar from './SiteBar';
+import ClaimApeGrid from './ClaimApeGrid';
 import { pickerTilePath } from './AssetStrip';
 import { fetchRender3dCacheStatus } from './utils/vinylToyClient';
 import { track } from './utils/track';
+import {
+  buildClaimGridIds,
+  GRID_FILTERS,
+  pickRandomUnmintedId,
+} from './claimGridUtils';
+import {
+  getAllTransactions,
+  getMintedTokenIdsNewestFirst,
+} from './services/etherscanService';
 import {
   canReclaimAfaToBaycWallet,
   fetchAfaTokenStatus,
@@ -32,6 +42,8 @@ const PAYMENT = {
   ETH: 'eth',
   APE: 'ape',
 };
+
+const LOOKUP_DEBOUNCE_MS = 380;
 
 function previewImageUrl(tokenId, minted) {
   const q = new URLSearchParams({
@@ -85,6 +97,10 @@ export default function ClaimPage() {
   const [txError, setTxError] = useState(null);
   const [mintedIds, setMintedIds] = useState([]);
 
+  const [mintedSet, setMintedSet] = useState(() => new Set());
+  const [mintListReady, setMintListReady] = useState(false);
+  const [gridFilter, setGridFilter] = useState(GRID_FILTERS.UNMINTED);
+
   useEffect(() => {
     let cancelled = false;
     fetchMintPrices()
@@ -102,6 +118,35 @@ export default function ClaimPage() {
   useEffect(() => {
     document.title = 'Mint & Claim · AFA Editor';
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAllTransactions()
+      .then((txs) => {
+        if (cancelled) return;
+        const ids = getMintedTokenIdsNewestFirst(txs);
+        setMintedSet(new Set(ids));
+        setMintListReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setMintListReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const searchDigits = useMemo(
+    () => String(searchInput).replace(/\D/g, '').slice(0, 4),
+    [searchInput]
+  );
+
+  const gridTokenIds = useMemo(() => buildClaimGridIds({
+    searchDigits,
+    filter: gridFilter,
+    mintedSet,
+    limit: 24,
+  }), [searchDigits, gridFilter, mintedSet]);
 
   const loadStatus = useCallback(async (id) => {
     const parsed = parseClaimTokenId(id);
@@ -125,6 +170,16 @@ export default function ClaimPage() {
       setStatusLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!searchDigits) return undefined;
+    const parsed = parseClaimTokenId(searchDigits);
+    if (parsed == null) return undefined;
+    const handle = window.setTimeout(() => {
+      loadStatus(parsed);
+    }, LOOKUP_DEBOUNCE_MS);
+    return () => window.clearTimeout(handle);
+  }, [searchDigits, loadStatus]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -401,6 +456,31 @@ export default function ClaimPage() {
     loadStatus(searchInput);
   };
 
+  const handleGridSelect = useCallback((id) => {
+    setSearchInput(String(id));
+    loadStatus(id);
+    track('claim_grid_select', mintedSet.has(id) ? 'minted' : 'unminted');
+  }, [loadStatus, mintedSet]);
+
+  const handleGridAddBatch = useCallback((id) => {
+    if (mintedSet.has(id)) return;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    track('claim_grid_batch_add', id);
+  }, [mintedSet]);
+
+  const handleSurprise = useCallback(() => {
+    const id = pickRandomUnmintedId(mintedSet);
+    setSearchInput(String(id));
+    loadStatus(id);
+    setGridFilter(GRID_FILTERS.UNMINTED);
+    track('claim_grid_surprise');
+  }, [loadStatus, mintedSet]);
+
   const displayImage = status?.minted && show3d && render3dUrl
     ? render3dUrl
     : activeId != null
@@ -433,9 +513,10 @@ export default function ClaimPage() {
                   pattern="[0-9]*"
                   placeholder="e.g. 5207"
                   value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
+                  onChange={(e) => setSearchInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   maxLength={4}
                   autoComplete="off"
+                  aria-describedby="claim-grid-hint"
                 />
                 <button type="submit" className="claim-btn claim-btn-primary" disabled={statusLoading}>
                   {statusLoading ? 'Checking…' : 'Look up'}
@@ -450,7 +531,7 @@ export default function ClaimPage() {
                 <div className="claim-status-head">
                   <h2>Ape #{status.tokenId}</h2>
                   <span className={`claim-badge${status.minted ? ' is-minted' : ' is-available'}`}>
-                    {status.minted ? 'Already Minted' : 'Not Minted Yet'}
+                    {status.minted ? 'Minted' : 'Claimable'}
                   </span>
                 </div>
                 {status.minted && status.owner && (
@@ -633,6 +714,49 @@ export default function ClaimPage() {
               )}
             </div>
           </div>
+        </section>
+
+        <section className="claim-ape-grid-section" aria-labelledby="claim-grid-heading">
+          <div className="claim-grid-toolbar">
+            <div>
+              <h2 id="claim-grid-heading" className="claim-grid-heading">
+                Browse apes
+              </h2>
+              <p id="claim-grid-hint" className="claim-muted claim-grid-hint">
+                Type an ID to live-filter the grid, or tap a tile to autofill and look up on-chain status.
+                {!mintListReady && ' Loading mint index…'}
+              </p>
+            </div>
+            <div className="claim-grid-filters" role="group" aria-label="Mint status filter">
+              {[
+                { key: GRID_FILTERS.UNMINTED, label: 'Unminted' },
+                { key: GRID_FILTERS.MINTED, label: 'Minted' },
+                { key: GRID_FILTERS.ALL, label: 'All' },
+              ].map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  className={`claim-filter-pill${gridFilter === pill.key ? ' is-active' : ''}`}
+                  aria-pressed={gridFilter === pill.key}
+                  onClick={() => setGridFilter(pill.key)}
+                >
+                  {pill.label}
+                </button>
+              ))}
+              <button type="button" className="claim-filter-pill claim-filter-surprise" onClick={handleSurprise}>
+                Surprise Me
+              </button>
+            </div>
+          </div>
+          <ClaimApeGrid
+            tokenIds={gridTokenIds}
+            mintedSet={mintedSet}
+            activeId={activeId}
+            batchSelected={selected}
+            walletConnected={Boolean(wallet)}
+            onSelectId={handleGridSelect}
+            onAddToBatch={handleGridAddBatch}
+          />
         </section>
 
         {wallet && selectedList.length > 0 && (
