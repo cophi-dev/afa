@@ -48,7 +48,7 @@ test('highlights editor and progress with internal routes only', () => {
   render(<LandingPage />);
   expect(screen.getAllByRole('link', { name: /open afa editor/i })[0]).toHaveAttribute('href', '/editor');
   expect(screen.getAllByRole('link', { name: /launch editor/i })[0]).toHaveAttribute('href', '/editor');
-  expect(screen.getAllByRole('link', { name: /open mint grid/i })[0]).toHaveAttribute('href', '/progress');
+  expect(screen.getAllByRole('link', { name: /explore full 10,000 grid/i })[0]).toHaveAttribute('href', '/progress');
   expect(screen.getByRole('heading', { name: /the team/i })).toBeInTheDocument();
   expect(document.body.innerHTML).not.toMatch(/afa-mint-progress\.vercel\.app/);
 });

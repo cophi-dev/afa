@@ -78,19 +78,19 @@ const TEAM_MEMBERS = [
 
 const EDITOR_FEATURES = [
   {
-    kicker: '2D Studio',
-    title: 'Custom PFP scenes',
-    body: 'Layer backgrounds, traits, and poses into editorial-grade 2D compositions for any minted AFA.',
+    kicker: 'Any BAYC #0–#9999',
+    title: 'Load any ape by ID',
+    body: 'Preview hand-drawn AFAs before you mint—enter any BAYC token number and explore.',
   },
   {
-    kicker: 'Backgrounds',
-    title: 'Curated sets & customs',
-    body: 'Drop your ape into signature AFA environments—or build bespoke backdrops for drops and social.',
+    kicker: 'Backgrounds, PFPs & Banners',
+    title: 'Swap scenes and export',
+    body: 'Tune backgrounds and crops, then export crisp high-res PFPs, headers, and wallpapers.',
   },
   {
-    kicker: 'Cinema CGI',
-    title: '3D vinyl renders',
-    body: 'Generate tactile Cinema CGI of any AFA or BAYC with holder tools baked into the editor.',
+    kicker: '1-Click Cinema CGI 3D',
+    title: 'Studio-lit vinyl renders',
+    body: 'Transform your 2D AFA into a tactile 3D Cinema CGI vinyl render in the browser.',
   },
 ];
 
@@ -250,15 +250,15 @@ export default function LandingPage() {
                 <LandingEditorShowcase />
               </RevealSection>
               <RevealSection className="landing-editor-copy">
-                <p className="landing-eyebrow">AFA Editor</p>
+                <p className="landing-eyebrow">AFA EDITOR</p>
                 <h2 id="landing-editor-heading" className="landing-editor-heading">
-                  Build scenes.
+                  YOUR APE.
                   <br />
-                  <span>Ship 3D.</span>
+                  <span>2D &amp; 3D.</span>
                 </h2>
                 <p className="landing-editor-lede">
-                  The flagship studio for holders and fans—compose 2D PFPs, tune backgrounds, and render Cinema CGI
-                  vinyl for any AFA or BAYC without leaving afa-editor.app.
+                  Preview any BAYC #0–#9999 in full hand-drawn AFA resolution, customize backgrounds and crops, and
+                  render 3D Cinema CGI vinyl straight in the browser.
                 </p>
                 <ul className="landing-editor-features">
                   {EDITOR_FEATURES.map((item) => (
@@ -269,6 +269,9 @@ export default function LandingPage() {
                     </li>
                   ))}
                 </ul>
+                <a href="/editor" className="landing-btn landing-btn--primary landing-editor-copy-cta">
+                  Launch editor
+                </a>
               </RevealSection>
             </div>
           </div>
@@ -363,22 +366,14 @@ export default function LandingPage() {
             <RevealSection>
               <p className="landing-eyebrow">On-chain</p>
               <h2 id="landing-progress-heading" className="landing-progress-heading">
-                Live mint <span>progress</span>
+                Live mint <span>wall</span>
               </h2>
               <p className="landing-progress-lede">
-                Follow the mint in real time—every claim updates the grid on afa-editor.app.{' '}
+                Every claim lights up the collection in real time—tap the mosaic for the full 10,000-ape grid on
+                afa-editor.app.{' '}
                 {ready && count == null ? 'Connecting to chain data…' : null}
               </p>
-              <MintProgressBar count={count} total={total} className="landing-progress-bar" labelId="landing-progress-label" />
-              <LandingMintPreviewGrid count={count} />
-              <div className="landing-progress-actions">
-                <a href={PROGRESS_HREF} className="landing-btn landing-btn--primary">
-                  Open mint grid
-                </a>
-                <a href="/claim" className="landing-btn landing-btn--ghost">
-                  Claim now
-                </a>
-              </div>
+              <LandingMintPreviewGrid count={count} total={total} />
             </RevealSection>
           </div>
         </section>
