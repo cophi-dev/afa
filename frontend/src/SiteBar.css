@@ -1,0 +1,190 @@
+.site-bar--unified {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem max(1rem, calc((100% - 1200px) / 2));
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.site-bar--unified .site-bar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.site-bar--unified .site-bar-logo {
+  height: 40px;
+  width: auto;
+}
+
+.site-bar--unified .site-bar-wordmark {
+  font-family: 'Saira Extra Condensed', 'Saira', sans-serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .site-bar--unified .site-bar-wordmark {
+    display: block;
+  }
+}
+
+.site-bar--unified .site-bar-nav {
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+@media (min-width: 900px) {
+  .site-bar--unified .site-bar-nav {
+    display: flex;
+  }
+}
+
+.site-bar--unified .site-bar-nav-link {
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  text-decoration: none;
+  font-family: 'Saira', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+}
+
+.site-bar--unified .site-bar-nav-link:hover,
+.site-bar--unified .site-bar-nav-link:focus-visible {
+  color: #6be3b9;
+}
+
+.site-bar--unified .site-bar-nav-link.is-active {
+  color: #15e5b4;
+}
+
+.site-bar--unified .site-bar-cta {
+  display: none;
+  margin-left: 0.5rem;
+  padding: 0.45rem 1.1rem;
+  border-radius: 999px;
+  background: #15e5b4;
+  color: #050509;
+  font-family: 'Saira Extra Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.1em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+@media (min-width: 900px) {
+  .site-bar--unified .site-bar-cta {
+    display: inline-flex;
+  }
+}
+
+.site-bar--unified .site-bar-menu-btn {
+  margin-left: auto;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (min-width: 900px) {
+  .site-bar--unified .site-bar-menu-btn {
+    display: none;
+  }
+}
+
+.site-bar--unified .site-bar-menu-btn span {
+  display: block;
+  height: 2px;
+  width: 22px;
+  background: #fff;
+  border-radius: 1px;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.site-bar--unified.site-bar--menu-open .site-bar-menu-btn span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.site-bar--unified.site-bar--menu-open .site-bar-menu-btn span:nth-child(2) {
+  opacity: 0;
+}
+
+.site-bar--unified.site-bar--menu-open .site-bar-menu-btn span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+.site-bar--unified .site-bar-mobile-panel {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem 1rem;
+  background: rgba(5, 5, 9, 0.98);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.site-bar--unified.site-bar--menu-open .site-bar-mobile-panel {
+  display: flex;
+}
+
+@media (min-width: 900px) {
+  .site-bar--unified .site-bar-mobile-panel {
+    display: none !important;
+  }
+}
+
+.site-bar--unified .site-bar-mobile-panel a {
+  padding: 0.75rem 0.5rem;
+  text-decoration: none;
+  font-family: 'Saira', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.site-bar--unified .site-bar-mobile-panel a.site-bar-cta-mobile {
+  margin-top: 0.5rem;
+  text-align: center;
+  border: none;
+  border-radius: 999px;
+  background: #15e5b4;
+  color: #050509;
+}
+
+/* Editor: keep legacy gold links when not using landing variant */
+.site-bar:not(.site-bar--unified) .site-bar-nav {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+}

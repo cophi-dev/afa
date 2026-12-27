@@ -47,7 +47,7 @@ function previewImageUrl(tokenId, minted) {
 }
 
 function editorUrl(tokenId) {
-  return `/?tokenId=${encodeURIComponent(tokenId)}&assetType=AFA`;
+  return `/editor?tokenId=${encodeURIComponent(tokenId)}&assetType=AFA`;
 }
 
 export default function ClaimPage() {
@@ -409,7 +409,7 @@ export default function ClaimPage() {
 
   return (
     <div className="claim-page">
-      <SiteBar active="claim" />
+      <SiteBar active="claim" variant="unified" />
       <main className="claim-main">
         <div className="claim-hero">
           <p className="claim-eyebrow">Ape Facing Apes · Ethereum Mainnet</p>
@@ -746,9 +746,11 @@ export default function ClaimPage() {
         )}
 
         <p className="claim-footer-note">
-          <a href="/">← Back to Editor</a>
+          <a href="/editor">← Back to Editor</a>
           {' · '}
-          Prices read live from contract storage; you must own the matching BAYC for each ID.
+          Prices read live from contract storage. Anyone can mint an unminted BAYC ID (including as a gift); each
+          AFA is minted into the wallet that currently holds that BAYC—you do not need to connect your BAYC vault
+          wallet to mint.
         </p>
       </main>
     </div>
