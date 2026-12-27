@@ -2121,7 +2121,7 @@ function App() {
         </div>
       )}
       <a className="skip-link" href="#editor-controls">Skip to editor</a>
-      <SiteBar xmasEdition={XMAS_2026_ENABLED && !isCheckingMint} />
+      <SiteBar active="editor" variant="unified" xmasEdition={XMAS_2026_ENABLED && !isCheckingMint} />
       {XMAS_2026_ENABLED && !isCheckingMint && <Snowfall />}
       {!tokenId && !isCheckingMint && (
         XMAS_2026_ENABLED ? (

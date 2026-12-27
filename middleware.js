@@ -54,10 +54,16 @@ export default async function middleware(request) {
   }
 
   const url = new URL(request.url);
+  const pathname = url.pathname;
+  const isEditorPath = pathname === '/editor' || pathname.startsWith('/editor/');
   const rawTokenId = url.searchParams.get('tokenId');
   const tokenId = rawTokenId ? String(rawTokenId).replace(/[^0-9]/g, '').slice(0, 4) : '';
   const queryString = url.searchParams.toString();
-  const canonicalUrl = `${SITE_URL}/${queryString ? `?${queryString}` : ''}`;
+
+  let canonicalUrl = `${SITE_URL}${pathname}${queryString ? `?${queryString}` : ''}`;
+  if (pathname === '/') {
+    canonicalUrl = `${SITE_URL}/${queryString ? `?${queryString}` : ''}`;
+  }
 
   let title = 'AFA Editor';
   let description = 'Change your perspective with Ape Facing Apes';
@@ -65,7 +71,14 @@ export default async function middleware(request) {
   let imageWidth = DEFAULT_IMAGE_WIDTH;
   let imageHeight = DEFAULT_IMAGE_HEIGHT;
 
-  if (tokenId) {
+  const useEditorPreview = isEditorPath || Boolean(tokenId);
+
+  if (!useEditorPreview && pathname === '/') {
+    title = 'Ape Facing Apes';
+    description = 'Change your perspective.';
+  }
+
+  if (useEditorPreview && tokenId) {
     try {
       const mintResponse = await fetch(
         `${API_URL}/api/is-minted?tokenId=${encodeURIComponent(tokenId)}`
