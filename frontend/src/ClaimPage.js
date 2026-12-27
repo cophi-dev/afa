@@ -415,9 +415,10 @@ export default function ClaimPage() {
           <p className="claim-eyebrow">Ape Facing Apes · Ethereum Mainnet</p>
           <h1 className="claim-title">Mint &amp; Claim</h1>
           <p className="claim-lede">
-            Look up any BAYC ID, check on-chain mint status, and mint your 1/1 AFA with{' '}
-            <code>mint</code> (0.05 ETH or 69 APE, read live from contract). If an AFA is already
-            minted to another wallet, BAYC holders can reclaim it with <code>callToApe</code> (gas only).
+            Look up any BAYC ID and check on-chain mint status. Mint from any hot or burner wallet—
+            <strong>never connect your BAYC vault.</strong> Pay with <code>mint</code> (0.05 ETH or 69
+            APE, read live from contract); each AFA is delivered to the wallet that holds that BAYC.
+            Already minted elsewhere? Reclaim with <code>callToApe</code> (gas only).
           </p>
         </div>
 
@@ -462,15 +463,17 @@ export default function ClaimPage() {
                 )}
                 {!status.minted && (
                   <p className="claim-hint">
-                    This AFA is not minted yet. Connect your wallet and mint with ETH or APE if you
-                    own BAYC #{status.tokenId}.
+                    This AFA is not minted yet. Connect <strong>any</strong> wallet (hot or burner—{' '}
+                    <strong>never your BAYC vault</strong>) and mint with ETH or APE if you own BAYC #
+                    {status.tokenId}. The AFA is minted automatically to the wallet that holds BAYC #
+                    {status.tokenId} (gifting works the same way).
                   </p>
                 )}
                 {activeCanReclaim && (
                   <div className="claim-reclaim-inline">
                     <p className="claim-hint">
-                      You own BAYC #{status.tokenId} but AFA #{status.tokenId} is held by another
-                      wallet. Reclaim it to your wallet (gas only).
+                      This connected wallet holds BAYC #{status.tokenId}, but AFA #{status.tokenId} is
+                      elsewhere. <code>callToApe</code> sends it to your BAYC wallet (gas only).
                     </p>
                     <button
                       type="button"
@@ -496,12 +499,17 @@ export default function ClaimPage() {
               <h3>Wallet</h3>
               {!wallet ? (
                 <>
-                  <p className="claim-muted">Connect to list your BAYCs and mint without typing IDs.</p>
+                  <p className="claim-muted">
+                    Connect any wallet (hot or burner) to mint—<strong>never your BAYC vault.</strong>{' '}
+                    AFAs always mint to the wallet holding the BAYC. If this wallet also holds BAYCs,
+                    we list them so you can mint without typing IDs.
+                  </p>
                   <button
                     type="button"
                     className="claim-btn claim-btn-primary claim-btn-block"
                     onClick={handleConnect}
                     disabled={walletBusy}
+                    title="Use a hot or burner wallet for payment—never your BAYC vault"
                   >
                     {walletBusy ? 'Connecting…' : 'Connect Wallet'}
                   </button>
@@ -510,10 +518,16 @@ export default function ClaimPage() {
               ) : (
                 <>
                   <p className="claim-wallet-address">{shortenAddress(wallet)}</p>
+                  <p className="claim-muted claim-wallet-safety">
+                    Pay from this wallet; AFAs mint to whoever holds the BAYC—not always this address.
+                  </p>
                   {baycLoading ? (
-                    <p className="claim-muted">Loading your BAYCs…</p>
+                    <p className="claim-muted">Loading BAYCs in this wallet…</p>
                   ) : unmintedBayc.length === 0 && reclaimableBayc.length === 0 ? (
-                    <p className="claim-muted">No mint or reclaim actions available for BAYCs in this wallet.</p>
+                    <p className="claim-muted">
+                      No BAYCs in this wallet (fine for minting). Look up an Ape ID above—payment
+                      comes from here and the AFA goes to that BAYC holder&apos;s wallet.
+                    </p>
                   ) : (
                     <>
                       {unmintedBayc.length > 0 && (
@@ -624,6 +638,10 @@ export default function ClaimPage() {
         {wallet && selectedList.length > 0 && (
           <section className="claim-mint-panel">
             <h3>Mint {selectedList.length} Ape{selectedList.length > 1 ? 's' : ''}</h3>
+            <p className="claim-muted">
+              Each AFA is delivered to the wallet holding that BAYC (not necessarily this connected
+              wallet).
+            </p>
             <p className="claim-muted claim-ids">IDs: {selectedList.join(', ')}</p>
 
             <div className="claim-payment-tabs" role="tablist">
@@ -721,7 +739,8 @@ export default function ClaimPage() {
             <h3>Reclaim {reclaimSelectedList.length} Ape{reclaimSelectedList.length > 1 ? 's' : ''}</h3>
             <p className="claim-muted claim-ids">IDs: {reclaimSelectedList.join(', ')}</p>
             <p className="claim-muted">
-              <code>callToApe</code> sends each already-minted AFA to your BAYC wallet. You pay gas only.
+              <code>callToApe</code> moves each AFA to the wallet holding the matching BAYC. You pay
+              gas only.
             </p>
             <div className="claim-mint-actions">
               <button
@@ -748,9 +767,9 @@ export default function ClaimPage() {
         <p className="claim-footer-note">
           <a href="/editor">← Back to Editor</a>
           {' · '}
-          Prices read live from contract storage. Anyone can mint an unminted BAYC ID (including as a gift); each
-          AFA is minted into the wallet that currently holds that BAYC—you do not need to connect your BAYC vault
-          wallet to mint.
+          Prices read live from contract storage. Anyone can mint any unminted BAYC ID (including gifts)
+          from a hot or burner wallet—never expose your BAYC vault. The contract mints each AFA straight
+          to the wallet that holds that BAYC.
         </p>
       </main>
     </div>
