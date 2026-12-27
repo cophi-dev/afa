@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './AfaNav.css';
 
-const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
 const LOGO_SRC = `${process.env.PUBLIC_URL || ''}/landing/logo.png`;
 
 export default function AfaNav({ active = 'landing' }) {
@@ -34,8 +33,9 @@ export default function AfaNav({ active = 'landing' }) {
       </a>
 
       <nav className="afa-nav-center" aria-label="Primary">
-        <a href={artHref} className="afa-nav-link">THE ART</a>
-        <a href={claimHref} className="afa-nav-link">THE CLAIM</a>
+        <a href={artHref} className="afa-nav-link">
+          THE ART
+        </a>
         <a
           href="/editor"
           className={`afa-nav-link afa-nav-link--editor${active === 'editor' ? ' is-active' : ''}`}
@@ -43,12 +43,13 @@ export default function AfaNav({ active = 'landing' }) {
           EDITOR
         </a>
         <a
-          href={GRID_VIEW_URL}
-          className="afa-nav-link afa-nav-link--progress"
-          target="_blank"
-          rel="noopener noreferrer"
+          href="/progress"
+          className={`afa-nav-link afa-nav-link--progress${active === 'progress' ? ' is-active' : ''}`}
         >
           PROGRESS
+        </a>
+        <a href={claimHref} className="afa-nav-link">
+          THE CLAIM
         </a>
       </nav>
 
@@ -83,6 +84,9 @@ export default function AfaNav({ active = 'landing' }) {
         </a>
         <a href="/editor" className="afa-nav-mobile-link" onClick={closeMenu}>
           EDITOR
+        </a>
+        <a href="/progress" className="afa-nav-mobile-link" onClick={closeMenu}>
+          PROGRESS
         </a>
         <a href={artHref} className="afa-nav-mobile-link" onClick={closeMenu}>
           THE ART

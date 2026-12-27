@@ -18,3 +18,11 @@ export function pickHoverImage() {
   if (!HOVER_POOL.length) return '';
   return HOVER_POOL[Math.floor(Math.random() * HOVER_POOL.length)];
 }
+
+export function pickHoverImageExcluding(excludeSrcs = []) {
+  const exclude = new Set(excludeSrcs.filter(Boolean));
+  let pool = HOVER_POOL.filter((src) => !exclude.has(src));
+  if (!pool.length) pool = HOVER_POOL;
+  if (!pool.length) return '';
+  return pool[Math.floor(Math.random() * pool.length)];
+}
