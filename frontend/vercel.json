@@ -27,6 +27,30 @@
     {
       "source": "/claim/:path*",
       "destination": "/index.html"
+    },
+    {
+      "source": "/progress",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/progress/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "https://afa-mint-progress.vercel.app/images/:path*"
+    },
+    {
+      "source": "/bayc-images/:path*",
+      "destination": "https://afa-mint-progress.vercel.app/bayc-images/:path*"
+    },
+    {
+      "source": "/hires/:path*",
+      "destination": "https://afa-mint-progress.vercel.app/hires/:path*"
+    },
+    {
+      "source": "/ape/:id",
+      "destination": "https://afa-mint-progress.vercel.app/api/ape-page?id=:id"
     }
   ],
   "headers": [
@@ -40,7 +64,7 @@
         { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://afa-editor.ew.r.appspot.com https://*.public.blob.vercel-storage.com; media-src 'self'; font-src 'self'; connect-src 'self' https://afa-editor.ew.r.appspot.com https://afa-mint-progress.vercel.app https://cloudflare-eth.com https://ethereum-rpc.publicnode.com https://rpc.ankr.com https://1rpc.io; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://afa-editor.ew.r.appspot.com https://afa-mint-progress.vercel.app https://*.public.blob.vercel-storage.com https://ipfs.filebase.io https://w3s.link https:; media-src 'self'; font-src 'self'; connect-src 'self' https://afa-editor.ew.r.appspot.com https://afa-mint-progress.vercel.app https://ipfs.filebase.io https://w3s.link https://cloudflare-eth.com https://ethereum-rpc.publicnode.com https://rpc.ankr.com https://1rpc.io; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     }

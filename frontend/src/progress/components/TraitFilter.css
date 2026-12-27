@@ -1,0 +1,264 @@
+.trait-filter-card {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  transition:
+    border-color 0.22s ease,
+    background 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.trait-filter-card.is-active {
+  border-color: rgba(21, 229, 180, 0.28);
+  background: rgba(21, 229, 180, 0.06);
+  box-shadow: 0 0 0 1px rgba(21, 229, 180, 0.08);
+}
+
+.trait-filter-card.is-expanded {
+  border-color: rgba(21, 229, 180, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.trait-filter-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 12px;
+  transition: background 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.trait-filter-header:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.trait-filter-header:focus-visible {
+  outline: 2px solid #15E5B4;
+  outline-offset: 2px;
+}
+
+.trait-filter-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  background: rgba(21, 229, 180, 0.12);
+  border: 1px solid rgba(21, 229, 180, 0.22);
+  color: #15E5B4;
+}
+
+.trait-filter-card.is-active .trait-filter-icon-wrap {
+  background: rgba(21, 229, 180, 0.18);
+  border-color: rgba(21, 229, 180, 0.35);
+}
+
+.trait-filter-types {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  margin: 0 -2px;
+  padding-left: 2px;
+  padding-right: 2px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.trait-filter-types::-webkit-scrollbar {
+  display: none;
+}
+
+.trait-filter-type-btn {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.trait-filter-type-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.trait-filter-type-btn.is-active {
+  background: rgba(21, 229, 180, 0.16);
+  border-color: rgba(21, 229, 180, 0.4);
+  color: #d4fae5;
+}
+
+.trait-filter-type-btn .trait-filter-type-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  background: rgba(21, 229, 180, 0.25);
+  color: #d4fae5;
+}
+
+.trait-filter-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.trait-filter-values.desktop {
+  max-height: 168px;
+}
+
+.trait-filter-values.mobile {
+  max-height: min(28dvh, 200px);
+}
+
+.trait-filter-values::-webkit-scrollbar {
+  width: 4px;
+}
+
+.trait-filter-values::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+}
+
+.trait-filter-value-btn {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  line-height: 1.25;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.trait-filter-value-btn .trait-filter-value-count {
+  margin-left: 4px;
+  color: rgba(255, 255, 255, 0.38);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.625rem;
+}
+
+.trait-filter-value-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.trait-filter-value-btn.is-selected {
+  background: rgba(21, 229, 180, 0.14);
+  border-color: rgba(21, 229, 180, 0.38);
+  color: #d4fae5;
+}
+
+.trait-filter-value-btn.is-selected .trait-filter-value-count {
+  color: rgba(212, 250, 229, 0.65);
+}
+
+.trait-filter-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(21, 229, 180, 0.35);
+  background: rgba(21, 229, 180, 0.12);
+  color: #d4fae5;
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.trait-filter-active-chip-type {
+  color: rgba(212, 250, 229, 0.55);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trait-filter-active-chip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(212, 250, 229, 0.7);
+  cursor: pointer;
+}
+
+.trait-filter-active-chip button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+@media (max-width: 768px) {
+  .trait-filter-header {
+    padding: 12px 14px;
+    min-height: 52px;
+  }
+
+  .trait-filter-icon-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+  }
+
+  .trait-filter-type-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.75rem;
+  }
+
+  .trait-filter-value-btn {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.75rem;
+  }
+
+  .trait-filter-active-chip {
+    min-height: 36px;
+    padding: 4px 4px 4px 12px;
+    font-size: 0.75rem;
+  }
+
+  .trait-filter-active-chip button {
+    width: 32px;
+    height: 32px;
+  }
+}

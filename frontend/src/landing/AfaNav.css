@@ -94,6 +94,10 @@
   opacity: 0.92;
 }
 
+.afa-nav-link--progress.is-active {
+  color: var(--afa-mint);
+}
+
 .afa-nav-claim-wrap {
   display: none;
   position: relative;

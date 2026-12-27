@@ -1,0 +1,31 @@
+/* Typography aligned with afa-editor.app landing */
+.progress-page .site-title,
+.progress-page h1,
+.progress-page h2,
+.progress-page h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 0.95;
+  text-transform: none;
+}
+
+.progress-page .latest-toggle,
+.progress-page .mint-percent,
+.progress-page .mint-updated,
+.progress-page .editor-link,
+.progress-page .retry-button,
+.progress-page .MuiButton-root {
+  font-family: var(--font-label);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+}
+
+.progress-page .mint-count-number,
+.progress-page .latest-mint-id {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
