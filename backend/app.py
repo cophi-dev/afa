@@ -424,7 +424,7 @@ def add_asset(image, asset_type, asset_dict, target_size=None):
         print(f"Error processing {asset_type}: {e}")
     return image
     
-CLAIM_URL = 'https://www.apefacingapes.com/claim'
+CLAIM_URL = 'https://afa-editor.app/claim'
 CONTRACT_ADDRESS = '0xfAa0e99EF34Eae8b288CFEeAEa4BF4f5B5f2eaE7'
 MINT_PROGRESS_API_URL = os.environ.get('MINT_PROGRESS_API_URL', 'https://afa-mint-progress.vercel.app/api/mints')
 ETHERSCAN_API_KEY = os.environ.get('ETHERSCAN_API_KEY', '')
@@ -1697,7 +1697,30 @@ def get_background_color():
     except Exception as e:
         print(f"Error processing Token ID {token_id}: {e}")
         return jsonify({'error': 'Internal Server Error'}), 500
-    
+
+
+@app.route('/api/get-mouth-trait', methods=['GET'])
+def get_mouth_trait():
+    """Return the canonical BAYC Mouth attribute for a token (used by Cinema CGI prompt routing)."""
+    token_id = request.args.get('tokenId')
+    if token_id is None or not str(token_id).strip():
+        return jsonify({'error': 'missing tokenId'}), 400
+    token_id = str(token_id).strip()
+    try:
+        data = load_db()
+        ape = next((item for item in data["apes"] if str(item["id"]) == token_id), None)
+        if not ape:
+            return jsonify({'error': 'not_found'}), 404
+        mouth = next(
+            (attr['value'] for attr in ape["metadata"]["attributes"] if attr['trait_type'] == 'Mouth'),
+            None,
+        )
+        return jsonify({'mouth': mouth})
+    except Exception as e:
+        print(f"Error resolving mouth trait for Token ID {token_id}: {e}")
+        return jsonify({'error': 'Internal Server Error'}), 500
+
+
 @app.route('/api/elite-token-ids', methods=['GET'])
 def get_elite_token_ids():
     try:

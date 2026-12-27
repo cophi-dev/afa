@@ -22,6 +22,9 @@ const {
   DEFAULT_IP_DAILY_MAX,
   readRateLimitConfig,
   CINEMA_CGI_PROMPT,
+  UNSHAVEN_MOUTH_PROMPT_BOOST,
+  isUnshavenMouthTrait,
+  fetchMouthTraitForToken,
   getGeminiDiagnostics,
   isHardBlockedGeminiResponse,
   isRetryableGeminiError,
@@ -35,14 +38,57 @@ describe('vinylToy lib', () => {
     resetVinylToyStateForTests();
   });
 
-  it('uses v7.2-clean prompt for Cinema CGI', () => {
-    expect(PROMPT_VERSION).toBe('v7.2-clean');
+  it('uses v7.3-unshaven prompt for Cinema CGI', () => {
+    expect(PROMPT_VERSION).toBe('v7.3-unshaven');
     const prompt = buildVinylToyPrompt();
     expect(prompt).toBe(CINEMA_CGI_PROMPT);
     expect(prompt).toContain('feature-film CGI');
     expect(prompt).toContain('Unreal Engine 5');
     expect(prompt).not.toContain('Superplastic');
     expect(prompt).toContain('EARRINGS & ACCESSORIES LOCK');
+    expect(prompt).toContain('FACIAL HAIR / UNSHAVEN FIDELITY');
+    expect(prompt).toContain('clean-shave the muzzle');
+  });
+
+  it('detects Bored Unshaven and variant mouth traits', () => {
+    expect(isUnshavenMouthTrait('Bored Unshaven')).toBe(true);
+    expect(isUnshavenMouthTrait('Bored Unshaven Cigar')).toBe(true);
+    expect(isUnshavenMouthTrait('bored unshaven party horn')).toBe(true);
+    expect(isUnshavenMouthTrait('Grin')).toBe(false);
+    expect(isUnshavenMouthTrait('')).toBe(false);
+  });
+
+  it('appends unshaven mouth boost when mouth trait is Unshaven', () => {
+    const boosted = buildVinylToyPrompt({ mouthTrait: 'Bored Unshaven Cigarette' });
+    expect(boosted).toContain(UNSHAVEN_MOUTH_PROMPT_BOOST);
+    expect(boosted).toContain('UNSHAVEN MOUTH LOCK');
+    expect(buildVinylToyPrompt({ mouthTrait: 'Grin' })).toBe(CINEMA_CGI_PROMPT);
+  });
+
+  it('parses optional mouthTrait on render payloads', () => {
+    const buffer = Buffer.from('png-bytes');
+    const parsed = parseImagePayload({
+      apeId: '9502',
+      overlays: [],
+      mouthTrait: 'Bored Unshaven Cigar',
+      image: buffer.toString('base64'),
+    });
+    expect(parsed.mouthTrait).toBe('Bored Unshaven Cigar');
+  });
+
+  it('fetchMouthTraitForToken reads mouth from API JSON', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ mouth: 'Bored Unshaven' }),
+    });
+    await expect(fetchMouthTraitForToken('9502', { apiBase: 'https://api.test' }))
+      .resolves.toBe('Bored Unshaven');
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://api.test/api/get-mouth-trait?tokenId=9502',
+      expect.objectContaining({ method: 'GET' }),
+    );
+    global.fetch = originalFetch;
   });
 
   it('defaults user daily cap to 2 renders', () => {

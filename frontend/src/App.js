@@ -98,7 +98,7 @@ function OverviewLoopVideo() {
 }
 
 const DEFAULT_API_URL = 'https://afa-editor.ew.r.appspot.com';
-const MINT_SITE_URL = 'https://www.apefacingapes.com';
+const MINT_SITE_URL = '/claim';
 const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
 const PREVIEW_CONCURRENCY = 2;
 const PREVIEW_RETRIES = 2;
@@ -455,8 +455,8 @@ function Footer() {
                 <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer">
                     Mint progress: afa-mint-progress.vercel.app
                 </a>
-                <a href={`${MINT_SITE_URL}/`} target="_blank" rel="noopener noreferrer">
-                    Mint on apefacingapes.com
+                <a href={MINT_SITE_URL}>
+                    Mint & Claim on afa-editor.app
                 </a>
             </nav>
         </footer>
@@ -2121,7 +2121,7 @@ function App() {
         </div>
       )}
       <a className="skip-link" href="#editor-controls">Skip to editor</a>
-      <SiteBar xmasEdition={XMAS_2026_ENABLED && !isCheckingMint} />
+      <SiteBar active="editor" variant="unified" xmasEdition={XMAS_2026_ENABLED && !isCheckingMint} />
       {XMAS_2026_ENABLED && !isCheckingMint && <Snowfall />}
       {!tokenId && !isCheckingMint && (
         XMAS_2026_ENABLED ? (
@@ -2219,7 +2219,7 @@ function App() {
                   ? 'Load the saved Cinema CGI for this exact combo (free)'
                   : (cgiQuotaExhausted
                     ? 'No free renders left today for new combos (midnight UTC)'
-                    : 'Feature-film CGI portrait (v7.2)')}
+                    : 'Feature-film CGI portrait (v7.3)')}
                 label={cgiHeroPrimaryLabel}
                 badge={cgiComboCachedKnown ? null : cgiHeroBadge}
                 furSourceUrl={cgiComboCachedKnown ? cgiCachedImageUrl : ''}
