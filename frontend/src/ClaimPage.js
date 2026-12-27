@@ -47,7 +47,7 @@ function previewImageUrl(tokenId, minted) {
 }
 
 function editorUrl(tokenId) {
-  return `/?tokenId=${encodeURIComponent(tokenId)}&assetType=AFA`;
+  return `/editor?tokenId=${encodeURIComponent(tokenId)}&assetType=AFA`;
 }
 
 export default function ClaimPage() {
@@ -746,7 +746,7 @@ export default function ClaimPage() {
         )}
 
         <p className="claim-footer-note">
-          <a href="/">← Back to Editor</a>
+          <a href="/editor">← Back to Editor</a>
           {' · '}
           Prices read live from contract storage; you must own the matching BAYC for each ID.
         </p>

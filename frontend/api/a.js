@@ -10,7 +10,7 @@ function renderSharePage(id, lookRaw) {
   editorQuery.set('utm_source', 'x');
   editorQuery.set('utm_medium', 'social');
   editorQuery.set('utm_campaign', 'editor-share');
-  const editorUrl = `${SITE}/?${editorQuery.toString()}`;
+  const editorUrl = `${SITE}/editor?${editorQuery.toString()}`;
   const lookParam = lookRaw && Object.keys(look).length ? `&look=${encodeURIComponent(lookRaw)}` : '';
   const og = `${SITE}/api/og-look?id=${id}${lookParam}`;
   const canonical = `${SITE}/a/${id}${lookParam ? `?look=${encodeURIComponent(lookRaw)}` : ''}`;

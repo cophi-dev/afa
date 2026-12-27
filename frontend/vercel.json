@@ -13,6 +13,14 @@
       "destination": "/api/a?id=:id"
     },
     {
+      "source": "/editor",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/editor/:path*",
+      "destination": "/index.html"
+    },
+    {
       "source": "/claim",
       "destination": "/index.html"
     },

@@ -1,28 +1,24 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import AfaNav from './landing/AfaNav';
 
-const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
-
+/**
+ * @deprecated name kept for editor imports — renders the unified original-style nav.
+ */
 export default function SiteBar({ active, xmasEdition = false }) {
+  const navActive = active === 'claim' ? 'claim' : 'editor';
+
+  useEffect(() => {
+    document.body.classList.add('afa-has-unified-nav');
+    if (xmasEdition) document.body.classList.add('afa-editor-xmas');
+    return () => {
+      document.body.classList.remove('afa-has-unified-nav', 'afa-editor-xmas');
+    };
+  }, [xmasEdition]);
+
   return (
-    <header className={`site-bar${xmasEdition ? ' site-bar--xmas' : ''}`}>
-      <a href="/" className="site-bar-brand" aria-label="AFA Editor home">
-        <img src="./logo-mark.png" alt="Ape Facing Apes" width="240" height="207" className="site-bar-logo" />
-        <span className="site-bar-title">
-          Editor
-          {xmasEdition ? <span className="site-bar-xmas-badge">Xmas 2026</span> : null}
-        </span>
-      </a>
-      <nav className="site-bar-nav" aria-label="Site">
-        <a
-          href="/claim"
-          className={`site-bar-link${active === 'claim' ? ' is-active' : ''}`}
-        >
-          Mint &amp; Claim
-        </a>
-        <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer" className="site-bar-link">
-          Mint Progress
-        </a>
-      </nav>
-    </header>
+    <>
+      <link rel="stylesheet" href={`${process.env.PUBLIC_URL || ''}/landing/fonts/landing-fonts.css`} />
+      <AfaNav active={navActive} />
+    </>
   );
 }
