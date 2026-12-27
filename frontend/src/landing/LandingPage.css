@@ -289,44 +289,32 @@ body.landing-active {
   max-width: 100%;
 }
 
-.landing-editor-compare {
+.landing-editor-stage {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
   overflow: hidden;
   background: #000000;
-  touch-action: none;
-  user-select: none;
 }
 
-.landing-editor-compare-img {
-  position: absolute;
-  inset: 0;
+.landing-editor-stage.is-loading .landing-editor-stage-img {
+  opacity: 0.88;
+}
+
+.landing-editor-stage-img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center;
-  display: block;
+  transition: opacity 0.25s ease;
 }
 
-.landing-editor-compare-img--base {
-  z-index: 0;
-}
-
-.landing-editor-compare-clip {
+.landing-editor-stage-badge {
   position: absolute;
-  inset: 0;
-  z-index: 1;
-}
-
-.landing-editor-compare-img--solo {
-  position: relative;
-  z-index: 0;
-}
-
-.landing-editor-compare-label {
-  position: absolute;
-  z-index: 3;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 2;
   padding: 0.35rem 0.65rem;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.62);
@@ -340,96 +328,94 @@ body.landing-active {
   pointer-events: none;
 }
 
-.landing-editor-compare-label--left {
-  top: 0.75rem;
-  left: 0.75rem;
-}
-
-.landing-editor-compare-label--right {
+.landing-editor-stage-loading {
+  position: absolute;
   top: 0.75rem;
   right: 0.75rem;
+  font-family: 'Barlow', sans-serif;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #15e5b4;
 }
 
-.landing-editor-compare-label--solo {
-  left: 0.75rem;
-  bottom: 0.75rem;
-  top: auto;
-}
-
-.landing-editor-compare-handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 4;
-  width: 2.75rem;
-  margin-left: -1.375rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.landing-editor-compare-handle:focus-visible {
-  outline: 2px solid #15e5b4;
-  outline-offset: 2px;
-}
-
-.landing-editor-compare-line {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  margin-left: -1px;
-  background: #15e5b4;
-  box-shadow: 0 0 12px rgba(21, 229, 180, 0.65);
-}
-
-.landing-editor-compare-handle.is-dragging .landing-editor-compare-line {
-  width: 3px;
-  margin-left: -1.5px;
-}
-
-.landing-editor-showcase-alts {
+.landing-editor-mode-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.landing-editor-alt-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.35rem 0.85rem 0.35rem 0.35rem;
+.landing-editor-mode-tab,
+.landing-editor-cat-tab,
+.landing-editor-trait-pill {
+  font-family: 'Barlow', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.03);
   color: rgba(255, 255, 255, 0.78);
-  font-family: 'Barlow', sans-serif;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
   transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
 
-.landing-editor-alt-pill img {
-  width: 2.75rem;
-  height: 2.75rem;
-  object-fit: cover;
-  display: block;
+.landing-editor-mode-tab {
+  flex: 1 1 auto;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.6875rem;
 }
 
-.landing-editor-alt-pill.is-active {
+.landing-editor-mode-tab.is-active,
+.landing-editor-cat-tab.is-active,
+.landing-editor-trait-pill.is-active {
   border-color: #15e5b4;
   color: #ffffff;
   background: rgba(21, 229, 180, 0.08);
 }
 
-.landing-editor-alt-pill:hover,
-.landing-editor-alt-pill:focus-visible {
-  border-color: rgba(21, 229, 180, 0.65);
+.landing-editor-wardrobe {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.landing-editor-cat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.landing-editor-cat-tab {
+  padding: 0.45rem 0.7rem;
+  font-size: 0.625rem;
+}
+
+.landing-editor-trait-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.landing-editor-trait-pill {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.625rem;
+}
+
+.landing-editor-mode-tab:hover,
+.landing-editor-mode-tab:focus-visible,
+.landing-editor-cat-tab:hover,
+.landing-editor-cat-tab:focus-visible,
+.landing-editor-trait-pill:hover,
+.landing-editor-trait-pill:focus-visible {
+  border-color: rgba(21, 229, 180, 0.55);
+}
+
+.landing-editor-cinema-note {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .landing-editor-copy-cta {
@@ -824,8 +810,6 @@ body.landing-active {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   width: 100%;
-  text-decoration: none;
-  color: inherit;
 }
 
 @media (min-width: 768px) {
@@ -837,10 +821,13 @@ body.landing-active {
 
 .landing-mint-wall-tile {
   position: relative;
+  display: block;
   aspect-ratio: 1 / 1;
   overflow: hidden;
   background: #0a0a0a;
   min-width: 0;
+  text-decoration: none;
+  color: inherit;
 }
 
 .landing-mint-wall-tile img {
@@ -851,15 +838,41 @@ body.landing-active {
   transition: transform 0.35s ease;
 }
 
-.landing-mint-wall-mosaic:hover .landing-mint-wall-tile img,
-.landing-mint-wall-mosaic:focus-visible .landing-mint-wall-tile img {
-  transform: scale(1.02);
+.landing-mint-wall-tile--minted {
+  box-shadow: inset 0 0 0 1px rgba(21, 229, 180, 0.55), 0 0 4px rgba(21, 229, 180, 0.2);
+}
+
+.landing-mint-wall-tile--minted img {
+  filter: saturate(1.06);
+}
+
+.landing-mint-wall-tile--unminted {
+  background: #101214;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.landing-mint-wall-tile--unminted img {
+  filter: grayscale(1) brightness(0.34);
+}
+
+.landing-mint-wall-tile:hover img,
+.landing-mint-wall-tile:focus-visible img {
+  transform: scale(1.03);
+}
+
+.landing-mint-wall-tile--unminted:hover img,
+.landing-mint-wall-tile--unminted:focus-visible img {
+  filter: grayscale(0.85) brightness(0.48);
 }
 
 .landing-mint-wall-tile-id {
   position: absolute;
   left: 0.35rem;
   bottom: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0.15rem 0.4rem;
   font-family: 'Barlow', sans-serif;
   font-size: 0.625rem;
@@ -871,8 +884,15 @@ body.landing-active {
   transition: opacity 0.2s ease;
 }
 
+.landing-mint-wall-tile-unminted {
+  font-size: 0.5625rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .landing-mint-wall-tile:hover .landing-mint-wall-tile-id,
-.landing-mint-wall-tile:focus-within .landing-mint-wall-tile-id {
+.landing-mint-wall-tile:focus-visible .landing-mint-wall-tile-id {
   opacity: 1;
 }
 

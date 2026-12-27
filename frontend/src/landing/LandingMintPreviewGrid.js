@@ -1,41 +1,127 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  getAfaLocalHiresUrl,
+  getAfaServerHiresUrl,
+  getAfaThumbnailFallbackUrl,
+  getAfaThumbnailUrl,
+  hasLocalHires,
+  setAfaIpfsImageSrc,
+  tryNextAfaIpfsGateway,
+} from '../progress/utils/imageUrls';
+import {
   LANDING_MINT_WALL_TILE_COUNT,
   mintThumbnailFallbackUrl,
-  mintThumbnailUrl,
-  pickMintWallIds,
+  pickMintWallTiles,
+  unmintedPreviewUrl,
 } from './landingMintWall';
 
 const TOTAL = 10000;
 const PROGRESS_HREF = '/progress';
+const CLAIM_HREF = '/claim';
 
-function MintWallTile({ id }) {
-  const [fallbackStage, setFallbackStage] = useState(0);
+const HIRES_IMG_SIZE = 512;
 
-  const src = fallbackStage === 0
-    ? mintThumbnailUrl(id)
-    : mintThumbnailFallbackUrl(id, fallbackStage - 1);
+function MintWallMintedTile({ id }) {
+  const [src, setSrc] = useState(() => getAfaServerHiresUrl(id));
+
+  useEffect(() => {
+    let cancelled = false;
+    hasLocalHires(id).then((local) => {
+      if (!cancelled) {
+        setSrc(local ? getAfaLocalHiresUrl(id) : getAfaServerHiresUrl(id));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const handleError = async (e) => {
+    const img = e.currentTarget;
+    const stage = img.dataset.fallbackStage || 'hires';
+
+    if (stage === 'hires') {
+      img.dataset.fallbackStage = 'webp';
+      img.src = getAfaThumbnailUrl(id);
+      return;
+    }
+    if (stage === 'webp') {
+      img.dataset.fallbackStage = 'png';
+      img.src = getAfaThumbnailFallbackUrl(id);
+      return;
+    }
+    if (stage === 'png') {
+      img.dataset.fallbackStage = 'local-grid';
+      img.src = mintThumbnailFallbackUrl(id, 1);
+      return;
+    }
+    if (stage === 'local-grid') {
+      img.dataset.fallbackStage = 'local-hover';
+      img.src = mintThumbnailFallbackUrl(id, 2);
+      return;
+    }
+    if (stage === 'local-hover') {
+      img.dataset.fallbackStage = 'ipfs';
+      await setAfaIpfsImageSrc(img, id, true);
+      return;
+    }
+    if (stage === 'ipfs') {
+      await tryNextAfaIpfsGateway(img, id, true);
+    }
+  };
 
   return (
-    <div className="landing-mint-wall-tile">
+    <a href={PROGRESS_HREF} className="landing-mint-wall-tile landing-mint-wall-tile--minted" aria-label={`Minted AFA #${id}, open progress grid`}>
       <img
         src={src}
         alt=""
-        width="200"
-        height="200"
+        width={HIRES_IMG_SIZE}
+        height={HIRES_IMG_SIZE}
         loading="lazy"
         decoding="async"
-        onError={() => {
-          setFallbackStage((s) => (s < 3 ? s + 1 : s));
-        }}
+        onError={handleError}
       />
       <span className="landing-mint-wall-tile-id">#{id}</span>
-    </div>
+    </a>
+  );
+}
+
+function MintWallUnmintedTile({ id }) {
+  const [src, setSrc] = useState(() => unmintedPreviewUrl(id));
+  const [fallbackStage, setFallbackStage] = useState(0);
+
+  const handleError = () => {
+    setFallbackStage((s) => {
+      const next = s + 1;
+      if (next === 1) setSrc(getAfaThumbnailUrl(id));
+      else if (next === 2) setSrc(getAfaThumbnailFallbackUrl(id));
+      else if (next === 3) setSrc(mintThumbnailFallbackUrl(id, 1));
+      return next;
+    });
+  };
+
+  return (
+    <a href={CLAIM_HREF} className="landing-mint-wall-tile landing-mint-wall-tile--unminted" aria-label={`AFA #${id} not minted, claim yours`}>
+      <img
+        src={src}
+        alt=""
+        width={256}
+        height={256}
+        loading="lazy"
+        decoding="async"
+        onError={fallbackStage < 3 ? handleError : undefined}
+      />
+      <span className="landing-mint-wall-tile-id landing-mint-wall-tile-id--unminted">
+        #{id}
+        <span className="landing-mint-wall-tile-unminted">Unminted</span>
+      </span>
+    </a>
   );
 }
 
 export default function LandingMintPreviewGrid({ count, total = TOTAL }) {
   const [mintedIds, setMintedIds] = useState([]);
+  const [mintedSet, setMintedSet] = useState(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +129,9 @@ export default function LandingMintPreviewGrid({ count, total = TOTAL }) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data || !Array.isArray(data.minted)) return;
-        setMintedIds([...data.minted].reverse());
+        const numeric = data.minted.map(Number);
+        setMintedSet(new Set(numeric));
+        setMintedIds([...numeric].reverse());
       })
       .catch(() => {});
     return () => {
@@ -51,9 +139,9 @@ export default function LandingMintPreviewGrid({ count, total = TOTAL }) {
     };
   }, [count]);
 
-  const tileIds = useMemo(
-    () => pickMintWallIds(mintedIds, LANDING_MINT_WALL_TILE_COUNT),
-    [mintedIds],
+  const tiles = useMemo(
+    () => pickMintWallTiles(mintedIds, mintedSet, LANDING_MINT_WALL_TILE_COUNT),
+    [mintedIds, mintedSet],
   );
 
   const pct =
@@ -83,17 +171,21 @@ export default function LandingMintPreviewGrid({ count, total = TOTAL }) {
         </div>
       </header>
 
-      <a href={PROGRESS_HREF} className="landing-mint-wall-mosaic" aria-label="Open full mint progress grid">
-        {tileIds.map((id) => (
-          <MintWallTile key={id} id={id} />
-        ))}
-      </a>
+      <div className="landing-mint-wall-mosaic" role="group" aria-label="Minted and unminted AFA preview">
+        {tiles.map((tile) =>
+          tile.minted ? (
+            <MintWallMintedTile key={tile.id} id={tile.id} />
+          ) : (
+            <MintWallUnmintedTile key={tile.id} id={tile.id} />
+          ),
+        )}
+      </div>
 
       <div className="landing-mint-wall-actions">
         <a href={PROGRESS_HREF} className="landing-btn landing-btn--primary">
           Explore full 10,000 grid
         </a>
-        <a href="/claim" className="landing-btn landing-btn--ghost">
+        <a href={CLAIM_HREF} className="landing-btn landing-btn--ghost">
           Claim your Ape
         </a>
       </div>

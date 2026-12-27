@@ -1,28 +1,49 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import LandingEditorShowcase from './LandingEditorShowcase';
+import { SHOWCASE_RENDER_SIZE, SHOWCASE_TOKEN_ID } from './landingEditorShowcaseConfig';
 
-test('renders 2D/3D compare slider with real editor assets', () => {
-  render(<LandingEditorShowcase />);
-  expect(screen.getByRole('slider', { name: /compare 2d and 3d/i })).toBeInTheDocument();
-  expect(screen.getByText('2D HAND-DRAWN')).toBeInTheDocument();
-  expect(screen.getByText('3D CINEMA CGI')).toBeInTheDocument();
-  const imgs = document.querySelectorAll('.landing-editor-compare img');
-  expect(imgs.length).toBeGreaterThanOrEqual(2);
-  expect(imgs[0].getAttribute('src')).toMatch(/\/landing\/editor\/2d_9502\.jpg/);
+beforeEach(() => {
+  global.Image = class MockImage {
+    constructor() {
+      setTimeout(() => {
+        if (this.onload) this.onload();
+        if (this.decode) this.decode().catch(() => {});
+      }, 0);
+    }
+
+    decode() {
+      return Promise.resolve();
+    }
+  };
 });
 
-test('arrow keys nudge compare split', () => {
+test('renders dress-up wardrobe with live editor-size composite', () => {
   render(<LandingEditorShowcase />);
-  const slider = screen.getByRole('slider', { name: /compare 2d and 3d/i });
-  expect(slider).toHaveAttribute('aria-valuenow', '50');
-  fireEvent.keyDown(slider, { key: 'ArrowRight' });
-  expect(slider).toHaveAttribute('aria-valuenow', '52');
+  expect(screen.getByRole('tab', { name: /dress up 2d/i })).toHaveAttribute('aria-selected', 'true');
+  const img = document.querySelector('.landing-editor-stage-img');
+  expect(img).toBeTruthy();
+  expect(img.getAttribute('src')).toMatch(/tokenId=2622/);
+  expect(img.getAttribute('src')).toMatch(new RegExp(`size=${SHOWCASE_RENDER_SIZE}|size=${SHOWCASE_RENDER_SIZE}`));
+  expect(Number(img.getAttribute('width'))).toBeGreaterThanOrEqual(400);
 });
 
-test('switches to alternate 3D preview pill', () => {
+test('trait pills update the showcase composite url', async () => {
   render(<LandingEditorShowcase />);
-  fireEvent.click(screen.getByRole('tab', { name: /#2622 · 3d cinema cgi/i }));
-  expect(screen.getByText('#2622 · 3D CINEMA CGI')).toBeInTheDocument();
-  expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /^outfit$/i }));
+  fireEvent.click(screen.getByRole('button', { name: /cheetah hoodie/i }));
+  const img = document.querySelector('.landing-editor-stage-img');
+  await waitFor(() => {
+    expect(img.getAttribute('src')).toMatch(/secondAssetType=cheetah_hoodie/);
+  });
+});
+
+test('cinema mode shows verified 3d render only', () => {
+  render(<LandingEditorShowcase />);
+  fireEvent.click(screen.getByRole('tab', { name: /3d cinema cgi/i }));
+  expect(screen.queryByRole('button', { name: /cheetah hoodie/i })).not.toBeInTheDocument();
+  const img = document.querySelector('.landing-editor-stage-img');
+  expect(img.getAttribute('src')).toMatch(/\/landing\/editor\/3d_2622_frog\.jpg/);
+  expect(img.getAttribute('src')).not.toMatch(/9502/);
+  expect(screen.getByText(new RegExp(`#${SHOWCASE_TOKEN_ID}`))).toBeInTheDocument();
 });

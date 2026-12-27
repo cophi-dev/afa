@@ -1,147 +1,158 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-
-const P = process.env.PUBLIC_URL || '';
-
-const IMG_2D = `${P}/landing/editor/2d_9502.jpg`;
-const IMG_3D = `${P}/landing/editor/3d_9502.jpg`;
-const IMG_ALT = `${P}/landing/editor/3d_2622_frog.jpg`;
-
-const MIN_SPLIT = 8;
-const MAX_SPLIT = 92;
-
-function clampSplit(value) {
-  return Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, value));
-}
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  IMG_3D_CINEMA,
+  SHOWCASE_CATEGORIES,
+  SHOWCASE_MODES,
+  SHOWCASE_RENDER_SIZE,
+  SHOWCASE_TOKEN_ID,
+  activeOptionId,
+  buildShowcaseImageUrl,
+  mergeShowcaseLook,
+} from './landingEditorShowcaseConfig';
 
 export default function LandingEditorShowcase() {
-  const [view, setView] = useState('compare');
-  const [split, setSplit] = useState(50);
-  const [dragging, setDragging] = useState(false);
-  const frameRef = useRef(null);
+  const [mode, setMode] = useState('dress');
+  const [category, setCategory] = useState('outfit');
+  const [look, setLook] = useState({
+    hat: '',
+    outfit: '',
+    eyes: '',
+    mouth: '',
+    hand: '',
+    scene: '',
+  });
+  const [displaySrc, setDisplaySrc] = useState(() => buildShowcaseImageUrl({}));
+  const [loading, setLoading] = useState(false);
 
-  const setSplitFromClientX = useCallback((clientX) => {
-    const frame = frameRef.current;
-    if (!frame) return;
-    const { left, width } = frame.getBoundingClientRect();
-    if (width <= 0) return;
-    const pct = ((clientX - left) / width) * 100;
-    setSplit(clampSplit(pct));
-  }, []);
+  const targetSrc = useMemo(
+    () => (mode === 'cinema' ? IMG_3D_CINEMA : buildShowcaseImageUrl(look)),
+    [mode, look],
+  );
 
   useEffect(() => {
-    if (!dragging) return undefined;
-
-    const onMove = (e) => {
-      const x = e.touches ? e.touches[0].clientX : e.clientX;
-      setSplitFromClientX(x);
-    };
-    const onEnd = () => setDragging(false);
-
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onEnd);
-    window.addEventListener('touchmove', onMove, { passive: true });
-    window.addEventListener('touchend', onEnd);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onEnd);
-      window.removeEventListener('touchmove', onMove);
-      window.removeEventListener('touchend', onEnd);
-    };
-  }, [dragging, setSplitFromClientX]);
-
-  const onSliderKeyDown = (e) => {
-    if (view !== 'compare') return;
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setSplit((s) => clampSplit(s - 2));
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setSplit((s) => clampSplit(s + 2));
+    if (mode === 'cinema') {
+      setDisplaySrc(IMG_3D_CINEMA);
+      setLoading(false);
+      return undefined;
     }
-  };
+    setLoading(true);
+    let cancelled = false;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = targetSrc;
+    const commit = () => {
+      if (cancelled) return;
+      setDisplaySrc(targetSrc);
+      setLoading(false);
+    };
+    if (img.decode) {
+      img.decode().then(commit).catch(commit);
+    } else {
+      img.onload = commit;
+      img.onerror = commit;
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [targetSrc, mode]);
 
-  const startDrag = (e) => {
-    e.preventDefault();
-    setDragging(true);
-    const x = e.clientX ?? e.touches?.[0]?.clientX;
-    if (x != null) setSplitFromClientX(x);
+  const activeCategory = SHOWCASE_CATEGORIES.find((c) => c.id === category) || SHOWCASE_CATEGORIES[0];
+
+  const onPickOption = (patch) => {
+    setLook((prev) => mergeShowcaseLook(prev, patch));
   };
 
   return (
     <div className="landing-editor-showcase">
-      <div
-        ref={frameRef}
-        className={`landing-editor-compare${view === 'alt' ? ' landing-editor-compare--alt' : ''}`}
-      >
-        {view === 'compare' ? (
-          <>
-            <img
-              src={IMG_2D}
-              alt=""
-              className="landing-editor-compare-img landing-editor-compare-img--base"
-              decoding="async"
-            />
-            <div
-              className="landing-editor-compare-clip"
-              style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
-              aria-hidden="true"
-            >
-              <img src={IMG_3D} alt="" className="landing-editor-compare-img" decoding="async" />
-            </div>
-            <span className="landing-editor-compare-label landing-editor-compare-label--left">2D HAND-DRAWN</span>
-            <span className="landing-editor-compare-label landing-editor-compare-label--right">3D CINEMA CGI</span>
-            <button
-              type="button"
-              className={`landing-editor-compare-handle${dragging ? ' is-dragging' : ''}`}
-              style={{ left: `${split}%` }}
-              onMouseDown={startDrag}
-              onTouchStart={startDrag}
-              onKeyDown={onSliderKeyDown}
-              aria-label="Compare 2D and 3D render"
-              aria-valuemin={MIN_SPLIT}
-              aria-valuemax={MAX_SPLIT}
-              aria-valuenow={Math.round(split)}
-              role="slider"
-              aria-orientation="horizontal"
-            >
-              <span className="landing-editor-compare-line" aria-hidden="true" />
-            </button>
-          </>
+      <div className={`landing-editor-stage${loading ? ' is-loading' : ''}`}>
+        {mode === 'dress' ? (
+          <img
+            src={displaySrc}
+            alt=""
+            className="landing-editor-stage-img"
+            width={SHOWCASE_RENDER_SIZE}
+            height={SHOWCASE_RENDER_SIZE}
+            decoding="async"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (img.dataset.fallback === '1') return;
+              img.dataset.fallback = '1';
+              img.src = buildShowcaseImageUrl({});
+            }}
+          />
         ) : (
-          <>
-            <img
-              src={IMG_ALT}
-              alt=""
-              className="landing-editor-compare-img landing-editor-compare-img--solo"
-              decoding="async"
-            />
-            <span className="landing-editor-compare-label landing-editor-compare-label--solo">#2622 · 3D CINEMA CGI</span>
-          </>
+          <img
+            src={IMG_3D_CINEMA}
+            alt=""
+            className="landing-editor-stage-img"
+            width={SHOWCASE_RENDER_SIZE}
+            height={SHOWCASE_RENDER_SIZE}
+            decoding="async"
+          />
         )}
+        <span className="landing-editor-stage-badge">
+          {mode === 'cinema' ? '#2622 · 3D CINEMA CGI' : `#${SHOWCASE_TOKEN_ID} · LIVE EDITOR LOOK`}
+        </span>
+        {loading ? <span className="landing-editor-stage-loading" aria-live="polite">Updating…</span> : null}
       </div>
 
-      <div className="landing-editor-showcase-alts" role="tablist" aria-label="Editor render previews">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'compare'}
-          className={`landing-editor-alt-pill${view === 'compare' ? ' is-active' : ''}`}
-          onClick={() => setView('compare')}
-        >
-          <img src={IMG_3D} alt="" width="48" height="48" decoding="async" />
-          <span>#9502 · 2D ↔ 3D</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'alt'}
-          className={`landing-editor-alt-pill${view === 'alt' ? ' is-active' : ''}`}
-          onClick={() => setView('alt')}
-        >
-          <img src={IMG_ALT} alt="" width="48" height="48" decoding="async" />
-          <span>#2622 · 3D Cinema CGI</span>
-        </button>
+      <div className="landing-editor-mode-tabs" role="tablist" aria-label="Editor preview mode">
+        {SHOWCASE_MODES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={mode === item.id}
+            className={`landing-editor-mode-tab${mode === item.id ? ' is-active' : ''}`}
+            onClick={() => setMode(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
+
+      {mode === 'dress' ? (
+        <div className="landing-editor-wardrobe">
+          <div className="landing-editor-cat-tabs" role="tablist" aria-label="Trait categories">
+            {SHOWCASE_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={category === cat.id}
+                className={`landing-editor-cat-tab${category === cat.id ? ' is-active' : ''}`}
+                onClick={() => setCategory(cat.id)}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+          <div className="landing-editor-trait-pills" role="tabpanel" aria-label={`${activeCategory.label} options`}>
+            {activeCategory.options.map((opt) => {
+              const selected = activeOptionId(category, look) === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`landing-editor-trait-pill${selected ? ' is-active' : ''}`}
+                  onClick={() => onPickOption(opt.patch)}
+                  onMouseEnter={() => {
+                    if (mode !== 'dress') return;
+                    const preload = new Image();
+                    preload.src = buildShowcaseImageUrl(mergeShowcaseLook(look, opt.patch));
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <p className="landing-editor-cinema-note">
+          Studio-lit Cinema CGI vinyl — same pipeline as the editor&apos;s 1-click 3D render.
+        </p>
+      )}
     </div>
   );
 }

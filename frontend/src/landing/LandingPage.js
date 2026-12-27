@@ -78,19 +78,19 @@ const TEAM_MEMBERS = [
 
 const EDITOR_FEATURES = [
   {
-    kicker: 'Any BAYC #0–#9999',
-    title: 'Load any ape by ID',
-    body: 'Preview hand-drawn AFAs before you mint—enter any BAYC token number and explore.',
+    kicker: 'Mix & Match 168 Hand-Drawn Traits',
+    title: 'Dress any BAYC on canvas',
+    body: 'Swap hats, clothes, eyes, mouths, and accessories on any BAYC #0–#9999.',
   },
   {
-    kicker: 'Backgrounds, PFPs & Banners',
-    title: 'Swap scenes and export',
-    body: 'Tune backgrounds and crops, then export crisp high-res PFPs, headers, and wallpapers.',
+    kicker: 'Custom Scenes, PFPs & Banners',
+    title: 'Export razor-sharp assets',
+    body: 'Change backgrounds and export crisp PFPs, X headers, and wallpapers.',
   },
   {
-    kicker: '1-Click Cinema CGI 3D',
-    title: 'Studio-lit vinyl renders',
-    body: 'Transform your 2D AFA into a tactile 3D Cinema CGI vinyl render in the browser.',
+    kicker: '1-Click 3D Cinema CGI',
+    title: 'Studio vinyl in-browser',
+    body: 'Turn your customized ape into a studio-lit 3D Cinema CGI vinyl render.',
   },
 ];
 
@@ -250,15 +250,15 @@ export default function LandingPage() {
                 <LandingEditorShowcase />
               </RevealSection>
               <RevealSection className="landing-editor-copy">
-                <p className="landing-eyebrow">AFA EDITOR</p>
+                <p className="landing-eyebrow">AFA EDITOR · THE STUDIO</p>
                 <h2 id="landing-editor-heading" className="landing-editor-heading">
-                  YOUR APE.
+                  CUSTOMIZE &amp;
                   <br />
-                  <span>2D &amp; 3D.</span>
+                  <span>DRESS UP YOUR APE.</span>
                 </h2>
                 <p className="landing-editor-lede">
-                  Preview any BAYC #0–#9999 in full hand-drawn AFA resolution, customize backgrounds and crops, and
-                  render 3D Cinema CGI vinyl straight in the browser.
+                  Mix &amp; match 168 hand-drawn traits, dress up your BAYC in new outfits, hats, glasses &amp; scenes
+                  — and render it in 3D Cinema CGI.
                 </p>
                 <ul className="landing-editor-features">
                   {EDITOR_FEATURES.map((item) => (
@@ -270,7 +270,7 @@ export default function LandingPage() {
                   ))}
                 </ul>
                 <a href="/editor" className="landing-btn landing-btn--primary landing-editor-copy-cta">
-                  Launch editor
+                  Open the editor
                 </a>
               </RevealSection>
             </div>

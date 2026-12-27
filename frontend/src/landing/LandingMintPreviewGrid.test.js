@@ -23,8 +23,11 @@ test('renders live mint stats and 24 mosaic tiles', async () => {
   expect(screen.getByText('3.8% MINTED')).toBeInTheDocument();
   await waitFor(() => {
     expect(document.querySelectorAll('.landing-mint-wall-tile')).toHaveLength(LANDING_MINT_WALL_TILE_COUNT);
+    expect(document.querySelectorAll('.landing-mint-wall-tile--minted').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.landing-mint-wall-tile--unminted').length).toBeGreaterThan(0);
   });
-  expect(screen.getByRole('link', { name: /open full mint progress grid/i })).toHaveAttribute('href', '/progress');
+  const mintedImg = document.querySelector('.landing-mint-wall-tile--minted img');
+  expect(mintedImg?.getAttribute('src')).toMatch(/(\/hires\/|api\/afa-image)/);
   expect(screen.getByRole('link', { name: /explore full 10,000 grid/i })).toHaveAttribute('href', '/progress');
   expect(screen.getByRole('link', { name: /claim your ape/i })).toHaveAttribute('href', '/claim');
 });
