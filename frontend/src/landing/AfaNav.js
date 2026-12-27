@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './AfaNav.css';
 
-const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
+const PROGRESS_HREF = '/progress';
 const LOGO_SRC = `${process.env.PUBLIC_URL || ''}/landing/logo.png`;
 
 export default function AfaNav({ active = 'landing' }) {
@@ -43,10 +43,8 @@ export default function AfaNav({ active = 'landing' }) {
           EDITOR
         </a>
         <a
-          href={GRID_VIEW_URL}
-          className="afa-nav-link afa-nav-link--progress"
-          target="_blank"
-          rel="noopener noreferrer"
+          href={PROGRESS_HREF}
+          className={`afa-nav-link afa-nav-link--progress${active === 'progress' ? ' is-active' : ''}`}
         >
           PROGRESS
         </a>
@@ -89,6 +87,9 @@ export default function AfaNav({ active = 'landing' }) {
         </a>
         <a href={claimHref} className="afa-nav-mobile-link" onClick={closeMenu}>
           THE CLAIM
+        </a>
+        <a href={PROGRESS_HREF} className="afa-nav-mobile-link" onClick={closeMenu}>
+          PROGRESS
         </a>
       </div>
     </header>

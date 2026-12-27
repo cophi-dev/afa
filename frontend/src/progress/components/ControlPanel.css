@@ -1,0 +1,310 @@
+.control-panel {
+  border-radius: 16px !important;
+  font-family: var(--font-body);
+}
+
+.control-panel,
+.control-panel .MuiTypography-root,
+.control-panel .MuiInputBase-root,
+.control-panel .MuiSlider-markLabel,
+.control-panel button {
+  font-family: var(--font-body);
+}
+
+.control-panel .MuiOutlinedInput-root {
+  border-radius: 12px;
+}
+
+.control-panel.desktop.docked,
+.control-panel.desktop {
+  max-width: 340px;
+}
+
+.control-panel-trait-section {
+  margin-top: -0.25rem;
+}
+
+.control-panel-trigger {
+  position: relative;
+}
+
+.control-panel-shuffle-trigger {
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.control-panel-collapsed.mobile .control-panel-fab,
+.control-panel-collapsed.mobile .control-panel-shuffle-trigger {
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.control-panel-trigger-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #0f1410;
+  background: #15E5B4;
+  border: 1.5px solid rgba(16, 18, 22, 0.95);
+  pointer-events: none;
+}
+
+.control-panel-trigger {
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.control-panel.mobile.expanded {
+  max-height: min(68dvh, 580px) !important;
+  border-radius: 16px 16px 0 0 !important;
+}
+
+.control-panel.mobile.expanded.trait-filter-expanded {
+  max-height: min(78dvh, 560px) !important;
+}
+
+.control-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1590;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: fadeIn 0.22s ease;
+  touch-action: none;
+}
+
+.control-panel-fab {
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.control-panel-fab-badges {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.control-panel-fab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(16, 18, 22, 0.9);
+}
+
+.control-panel-fab-dot.accent {
+  background: #15E5B4;
+}
+
+.control-panel-drag-handle {
+  width: 40px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  margin: 4px auto 10px;
+  flex-shrink: 0;
+}
+
+.control-panel-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.control-panel-badge.accent {
+  color: #15E5B4;
+  background: rgba(21, 229, 180, 0.12);
+  border-color: rgba(21, 229, 180, 0.25);
+}
+
+/* Custom scrollbar for control panel */
+.control-panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+.control-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.control-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+}
+
+.control-panel::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .control-panel.mobile {
+    border-radius: 16px 16px 0 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    bottom: calc(var(--site-tools-offset, 54px) + 6px) !important;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.48) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-bottom: none !important;
+    background: rgba(16, 18, 22, 0.88) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    animation: slideUp 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    touch-action: manipulation;
+  }
+
+  .control-panel.mobile .control-panel-inner {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .control-panel .MuiIconButton-root {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .control-panel .MuiInputBase-root {
+    min-height: 44px !important;
+  }
+
+  .control-panel .MuiIconButton-root:focus-visible,
+  .control-panel-fab:focus-visible {
+    outline: 2px solid #15E5B4;
+    outline-offset: 2px;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .control-panel {
+    overscroll-behavior: contain;
+  }
+}
+
+.site-tools {
+  position: fixed;
+  z-index: 1610;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  /* Glass: always visible over the grid. */
+  background: rgba(11, 11, 12, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  font-family: var(--font-body);
+}
+
+.site-tools.mobile {
+  left: 12px;
+  right: 12px;
+  transform: none;
+  width: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  border-radius: 18px;
+}
+
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(244, 244, 245, 0.88);
+  font-family: var(--font-label);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.tool-button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.tool-button.active {
+  background: rgba(21, 229, 180, 0.16);
+  color: #15E5B4;
+}
+
+.site-tools.mobile .tool-button {
+  flex: 1;
+}
+
+.control-panel-bayc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  margin-top: 4px;
+  padding-bottom: 8px;
+}
+
+@media (max-width: 480px) {
+  .control-panel.mobile.expanded {
+    max-height: min(68dvh, 580px) !important;
+  }
+
+  .control-panel.mobile.expanded.trait-filter-expanded {
+    max-height: min(82dvh, 520px) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-tools {
+    transition: none;
+  }
+}
+
+.card-open .site-tools { display: none; }

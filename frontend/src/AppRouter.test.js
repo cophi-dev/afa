@@ -4,6 +4,7 @@ import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router
 import App from './App';
 import ClaimPage from './ClaimPage';
 import LandingPage from './landing/LandingPage';
+import ProgressPage from './components/ProgressPage';
 import { hasEditorDeepLink } from './utils/editorDeepLink';
 
 jest.mock('./App', () => function MockEditor() {
@@ -16,6 +17,10 @@ jest.mock('./landing/LandingPage', () => function MockLanding() {
 
 jest.mock('./ClaimPage', () => function MockClaim() {
   return <div data-testid="claim-page">Claim</div>;
+});
+
+jest.mock('./components/ProgressPage', () => function MockProgress() {
+  return <div data-testid="progress-page">Progress</div>;
 });
 
 function LocationDisplay() {
@@ -44,6 +49,7 @@ function TestRouter({ initialEntries }) {
         <Route path="/" element={<HomeRoute />} />
         <Route path="/editor" element={<App />} />
         <Route path="/claim" element={<ClaimPage />} />
+        <Route path="/progress" element={<ProgressPage />} />
       </Routes>
     </MemoryRouter>
   );
@@ -70,5 +76,11 @@ describe('App routing', () => {
   it('renders ClaimPage on /claim', () => {
     render(<TestRouter initialEntries={['/claim']} />);
     expect(screen.getByTestId('claim-page')).toBeInTheDocument();
+  });
+
+  it('renders ProgressPage on /progress', () => {
+    render(<TestRouter initialEntries={['/progress']} />);
+    expect(screen.getByTestId('progress-page')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/progress');
   });
 });

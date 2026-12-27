@@ -1,0 +1,294 @@
+.progress-page {
+  --bg-primary: #000;
+  --bg-secondary: #0a0a0a;
+  --bg-elevated: rgba(10, 10, 10, 0.92);
+  --accent: #15e5b4;
+  --accent-dim: rgba(21, 229, 180, 0.15);
+  --font-display: 'Saira Extra Condensed', ui-sans-serif, sans-serif;
+  --font-body: 'Barlow', ui-sans-serif, sans-serif;
+  --font-label: 'Barlow', ui-sans-serif, sans-serif;
+  --text-primary: #f0f2f5;
+  --text-secondary: #8b95a5;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --minted-opacity: 1;
+  --unminted-opacity: 0.45;
+  min-height: 100vh;
+  background: #000;
+  color: var(--text-primary);
+}
+
+.progress-page .nft-grid-wrapper {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(var(--afa-nav-h, 5rem) + var(--site-header-offset, 72px));
+  /* Grid runs under the glass toolbar; bottom padding keeps the last row reachable. */
+  bottom: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 12px 12px calc(var(--site-tools-offset, 72px) + 16px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Virtual grid shell — holds total scroll height */
+.nft-grid {
+  position: relative;
+  background: var(--bg-primary);
+  max-width: 100%;
+  contain: layout style;
+  transition: height 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nft-grid.filtered .nft-grid-visible,
+.nft-grid.shuffled .nft-grid-visible {
+  transition: opacity 0.22s ease;
+}
+
+.nft-grid-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.nft-grid-empty p {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+}
+
+.nft-grid-visible {
+  contain: layout style;
+}
+
+/* Cells */
+.nft-cell {
+  position: relative;
+  contain: layout style;
+  cursor: pointer;
+  overflow: hidden;
+  background: var(--bg-secondary);
+  transition: opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nft-cell:focus-visible {
+  outline: 2px solid #15E5B4;
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.nft-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: none;
+  outline: none;
+  border-radius: 2px;
+  pointer-events: none;
+  transition: transform 0.12s ease;
+}
+
+.minted {
+  opacity: var(--minted-opacity);
+  z-index: 1;
+  box-shadow: inset 0 0 0 1px rgba(21, 229, 180, 0.75), 0 0 6px rgba(21, 229, 180, 0.35);
+}
+
+.minted img {
+  filter: saturate(1.08);
+}
+
+.unminted {
+  opacity: 1;
+}
+
+/* Subtle blur on unminted only — zoom-scaled so tiny cells stay cheap */
+.unminted img {
+  --unminted-blur: clamp(0.35px, calc(var(--cell-zoom, 16) * 0.022px), 1.75px);
+  filter: grayscale(1) brightness(0.32) blur(var(--unminted-blur));
+  transform: scale(calc(1 + var(--cell-zoom, 16) * 0.00075));
+}
+
+.cell-tooltip {
+  position: fixed;
+  z-index: 1500;
+  padding: 5px 10px;
+  background: rgba(16, 18, 22, 0.82);
+  color: #f4fff8;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.nft-cell.skeleton {
+  cursor: default;
+  background: linear-gradient(90deg, #161a20 0%, #2a3140 45%, #161a20 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.1s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nft-cell.skeleton {
+    animation: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nft-cell:hover {
+    z-index: 5;
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+    border-radius: 2px;
+    box-shadow: 0 0 12px var(--accent-dim), 0 0 4px rgba(21, 229, 180, 0.2);
+  }
+
+  .nft-cell.unminted:hover {
+    opacity: 0.75;
+  }
+
+  .nft-cell.unminted:hover img {
+    filter: none;
+    transform: none;
+  }
+}
+
+@media (hover: none) {
+  .nft-cell:active img {
+    transform: scale(0.92);
+  }
+}
+
+.nft-cell.selected img {
+  filter: none;
+  transform: none;
+  box-shadow: 0 0 0 2px var(--text-primary), 0 0 12px var(--accent-dim);
+  border-radius: 50%;
+  animation: selectedPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes selectedPulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--text-primary), 0 0 8px var(--accent-dim); }
+  50% { box-shadow: 0 0 0 2px var(--accent), 0 0 16px rgba(21, 229, 180, 0.3); }
+}
+
+/* Loading screen */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  transition: opacity 0.5s ease;
+}
+
+.loading-overlay.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loading-logo {
+  width: 120px;
+  height: 120px;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.loading-title {
+  margin-top: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.progress-bar-container {
+  width: 280px;
+  height: 3px;
+  background: var(--border-subtle);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 20px;
+}
+
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #e0a82e);
+  transition: width 0.4s ease;
+  border-radius: 2px;
+}
+
+.progress-text {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 12px;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.05); opacity: 0.85; }
+}
+
+/* Mobile — minimal inset so the grid fills the viewport */
+@media (max-width: 768px) {
+  .mobile-trait-bar {
+    position: fixed;
+    z-index: 1350;
+    top: var(--site-header-offset, 108px);
+    left: 0;
+    right: 0;
+    padding: 8px 10px;
+    background: rgba(11, 11, 12, 0.94);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    max-height: min(48dvh, 420px);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .nft-grid-wrapper {
+    padding: 2px 2px calc(var(--site-tools-offset, 72px) + 16px + env(safe-area-inset-bottom, 0px));
+    top: calc(var(--site-header-offset, 128px) + var(--mobile-trait-offset, 0px));
+    bottom: 0;
+    touch-action: pan-y;
+  }
+
+  .nft-grid {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .nft-grid-wrapper {
+    padding: 2px 2px calc(var(--site-tools-offset, 72px) + 16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .loading-logo {
+    width: 80px;
+    height: 80px;
+  }
+
+  .progress-bar-container {
+    width: 200px;
+  }
+}

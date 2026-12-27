@@ -5,7 +5,7 @@ import HoverGridImage from './HoverGridImage';
 import './LandingPage.css';
 
 const P = process.env.PUBLIC_URL || '';
-const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
+const PROGRESS_HREF = '/progress';
 
 const CLAIM_BLOCKS = [
   {
@@ -206,7 +206,7 @@ export default function LandingPage() {
                   <>
                     {' '}
                     ·{' '}
-                    <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer">
+                    <a href={PROGRESS_HREF}>
                       {mintCount.toLocaleString()} / 10,000 minted
                     </a>
                   </>
