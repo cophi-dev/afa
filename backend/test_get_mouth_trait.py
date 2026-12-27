@@ -1,47 +1,44 @@
+"""GET /api/get-mouth-trait — BAYC Mouth lookup for Cinema CGI prompt routing."""
 import json
-import os
-import sys
+import unittest
 
-import pytest
-
-sys.path.insert(0, os.path.dirname(__file__))
-
-import app as afa_app  # noqa: E402
+from app import app, load_db
 
 
-@pytest.fixture
-def client():
-    afa_app.app.config['TESTING'] = True
-    with afa_app.app.test_client() as c:
-        yield c
+class GetMouthTraitRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.app = app
+        self.app.config['TESTING'] = True
+        self.client = self.app.test_client()
+
+    def test_known_unshaven_mouth(self):
+        data = load_db()
+        unshaven = next(
+            (
+                item for item in data["apes"]
+                if any(
+                    attr.get("trait_type") == "Mouth"
+                    and "Unshaven" in str(attr.get("value", ""))
+                    for attr in item["metadata"]["attributes"]
+                )
+            ),
+            None,
+        )
+        self.assertIsNotNone(unshaven, "fixture db should include an Unshaven mouth ape")
+        token_id = str(unshaven["id"])
+        res = self.client.get(f'/api/get-mouth-trait?tokenId={token_id}')
+        self.assertEqual(res.status_code, 200)
+        body = json.loads(res.data)
+        self.assertIn('Unshaven', body.get('mouth', ''))
+
+    def test_missing_token(self):
+        res = self.client.get('/api/get-mouth-trait')
+        self.assertEqual(res.status_code, 400)
+
+    def test_not_found(self):
+        res = self.client.get('/api/get-mouth-trait?tokenId=99999999')
+        self.assertEqual(res.status_code, 404)
 
 
-def test_get_mouth_trait_known_unshaven(client):
-    data = afa_app.load_db()
-    unshaven = next(
-        (
-            item for item in data["apes"]
-            if any(
-                attr.get("trait_type") == "Mouth"
-                and "Unshaven" in str(attr.get("value", ""))
-                for attr in item["metadata"]["attributes"]
-            )
-        ),
-        None,
-    )
-    assert unshaven is not None, "fixture db should include an Unshaven mouth ape"
-    token_id = str(unshaven["id"])
-    res = client.get(f'/api/get-mouth-trait?tokenId={token_id}')
-    assert res.status_code == 200
-    body = json.loads(res.data)
-    assert 'Unshaven' in body.get('mouth', '')
-
-
-def test_get_mouth_trait_missing_token(client):
-    res = client.get('/api/get-mouth-trait')
-    assert res.status_code == 400
-
-
-def test_get_mouth_trait_not_found(client):
-    res = client.get('/api/get-mouth-trait?tokenId=99999999')
-    assert res.status_code == 404
+if __name__ == '__main__':
+    unittest.main()
