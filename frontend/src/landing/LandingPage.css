@@ -464,7 +464,8 @@ body.landing-active {
   line-height: 0;
 }
 
-.landing-footer-social img {
+.landing-footer-social img,
+.landing-footer-social svg {
   display: block;
   width: 32px;
   height: 32px;
