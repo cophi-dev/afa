@@ -3,6 +3,7 @@ const {
   PROMPT_VERSION_LABEL,
   DEFAULT_GEMINI_IMAGE_MODEL,
   buildVinylToyPrompt,
+  fetchMouthTraitForToken,
   getClientIp,
   formatRateLimitMessage,
   readMemoryLookCache,
@@ -234,11 +235,21 @@ module.exports = async (req, res) => {
   }
 
   const model = (process.env.GEMINI_IMAGE_MODEL || DEFAULT_GEMINI_IMAGE_MODEL).trim();
-  const prompt = buildVinylToyPrompt();
-  const inputBase64 = parsed.buffer.toString('base64');
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), HANDLER_ABORT_MS);
+
+  let mouthTrait = parsed.mouthTrait;
+  if (!mouthTrait && parsed.apeId) {
+    try {
+      mouthTrait = await fetchMouthTraitForToken(parsed.apeId, { signal: controller.signal });
+    } catch (traitErr) {
+      if (traitErr && traitErr.name !== 'AbortError') {
+        console.warn('vinyl-toy mouth trait lookup failed', traitErr.message);
+      }
+    }
+  }
+  const prompt = buildVinylToyPrompt({ mouthTrait });
+  const inputBase64 = parsed.buffer.toString('base64');
 
   try {
     const result = await callGeminiImageTransformWithRetry({
