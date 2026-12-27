@@ -1,8 +1,26 @@
 const crypto = require('crypto');
 
 /** Bump when the transformation prompt changes (cache invalidation). */
-const PROMPT_VERSION = 'v7.2-clean';
-const PROMPT_VERSION_LABEL = 'v7.2 clean';
+const PROMPT_VERSION = 'v7.3-unshaven';
+const PROMPT_VERSION_LABEL = 'v7.3 unshaven stubble';
+
+const DEFAULT_AFA_API_BASE = 'https://afa-editor.ew.r.appspot.com';
+
+/** BAYC / AFA Mouth traits whose name includes Bored Unshaven (see backend/app.py). */
+const UNSHAVEN_MOUTH_TRAIT_VALUES = new Set([
+  'Bored Unshaven',
+  'Bored Unshaven Bubblegum',
+  'Bored Unshaven Cigar',
+  'Bored Unshaven Cigarette',
+  'Bored Unshaven Dagger',
+  'Bored Unshaven Kazoo',
+  'Bored Unshaven Party horn',
+  'Bored Unshaven Pipe',
+  'Bored Unshaven Pizza',
+]);
+
+const UNSHAVEN_MOUTH_PROMPT_BOOST =
+  'UNSHAVEN MOUTH LOCK: This ape has a Bored Unshaven mouth trait — render unmistakable short dark beard stubble / whisker dots and strokes on the tan/beige muzzle, upper lip, chin, and jaw exactly as in the 2D input; never a clean-shaven smooth muzzle.';
 
 const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-3-pro-image-preview';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -24,6 +42,7 @@ const CINEMA_CGI_PROMPT = [
   'SILHOUETTE: Keep the EXACT 1:1 silhouette, head shape, ear size, muzzle shape, proportions and framing of the input image. Nothing gets bigger, rounder or puffier.',
   'IDENTITY & TRAITS: Preserve 100% of every trait, color, accessory, prop and marking visible in the input: same fur/skin color and material, same eyes or eyewear, same headwear, same mouth expression, same earring if present, same clothing with exact colors and patterns. Do not drop, fuse, recolor or invent any item. Mouth props keep their exact shape and color (a green straw stays a green straw, a cigarette stays a cigarette, a pipe stays a pipe, a cigar stays a cigar, bubblegum stays bubblegum). Any printed text or logo stays crisp and spelled exactly as in the input. Facing straight toward the camera, centered, never turned sideways.',
   'EARRINGS & ACCESSORIES LOCK: render ONLY the exact earrings visible in the 2D input — exact same count, exact same style, and exact same ear side; if no earring is visible, render zero earrings. Never mirror an earring onto the opposite ear and never invent extra studs, hoops, piercings, or jewelry.',
+  'FACIAL HAIR / UNSHAVEN FIDELITY: When the input shows Bored Unshaven or any Unshaven mouth — short dark beard stubble, whisker dots, or stroke marks on the muzzle, upper lip, chin, and jaw — render them crisply in CGI on the tan/beige skin (including Unshaven mouths with cigar, cigarette, pipe, pizza, bubblegum, kazoo, dagger, party horn, etc.). NEVER airbrush, smooth away, or clean-shave the muzzle unless the 2D input has zero stubble.',
   'FUR: For furry apes, short-to-medium, tightly groomed, dense, sleek, tactile real ape fur with fine visible strands that hugs the exact contours of head, cheeks, ears and neck. ZERO puffiness, ZERO oversized tufts, no fluffy halo, no velvet or painted-on look. Natural fur depth along the edges with zero bright white rim-light outline or glowing cutout fringe.',
   'SPECIAL SKINS (same silhouette and color zones): Robot / Death Bot / cyborg: brushed and machined metal plates with panel seams and micro-scratches. Solid Gold: real brushed and polished 24k gold fur/surface with readable detail, not washed out. Trippy / DMT / Noise: the exact same multicolor pattern as hyper-detailed sleek fur. Cheetah / leopard: sleek spotted fur with the same spot pattern. Zombie: keep the green decayed skin, wounds and stitches, with subtle patchy sleek fur on the intact green areas.',
   'STRICT COLOR-ZONE LOCK: The muzzle/snout/mouth/chin and inner-ear hollows MUST keep their EXACT original color from the input (warm light beige/tan stays warm light beige/tan, also on zombie, robot, trippy and all other skins), with realistic leather-like skin pores and micro-creases. Never tint them with fur, zombie, green or surrounding colors.',
@@ -68,7 +87,30 @@ function sortedOverlaysString(overlays) {
 
 function buildLookCacheKey(apeId, overlays) {
   const sorted = sortedOverlaysString(overlays);
-  return sha256Hex(`v7.2-clean:${String(apeId)}:${sorted}`);
+  return sha256Hex(`${PROMPT_VERSION}:${String(apeId)}:${sorted}`);
+}
+
+function isUnshavenMouthTrait(mouthTrait) {
+  if (mouthTrait == null || mouthTrait === '') return false;
+  const label = String(mouthTrait).trim();
+  if (UNSHAVEN_MOUTH_TRAIT_VALUES.has(label)) return true;
+  return /\bunshaven\b/i.test(label);
+}
+
+async function fetchMouthTraitForToken(apeId, options = {}) {
+  const id = apeId != null ? String(apeId).trim() : '';
+  if (!id) return null;
+  const base = (options.apiBase || process.env.AFA_API_URL || DEFAULT_AFA_API_BASE).replace(/\/$/, '');
+  const url = `${base}/api/get-mouth-trait?tokenId=${encodeURIComponent(id)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal: options.signal,
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  const mouth = data && data.mouth;
+  return mouth != null && String(mouth).trim() ? String(mouth).trim() : null;
 }
 
 /** @deprecated image-hash cache; prefer buildLookCacheKey for durable blob cache */
@@ -76,7 +118,11 @@ function cacheKeyForImage(imageBuffer) {
   return `${sha256Hex(imageBuffer)}:${PROMPT_VERSION}`;
 }
 
-function buildVinylToyPrompt() {
+function buildVinylToyPrompt(options = {}) {
+  const mouthTrait = options.mouthTrait != null ? String(options.mouthTrait).trim() : '';
+  if (isUnshavenMouthTrait(mouthTrait)) {
+    return `${CINEMA_CGI_PROMPT} ${UNSHAVEN_MOUTH_PROMPT_BOOST}`;
+  }
   return CINEMA_CGI_PROMPT;
 }
 
@@ -154,7 +200,9 @@ function parseImagePayload(body) {
   }
   const overlays = normalizeOverlayList(body.overlays);
   const lookKey = buildLookCacheKey(apeId, overlays);
-  return { mimeType, buffer, apeId, overlays, lookKey };
+  const mouthTraitRaw = body.mouthTrait != null ? String(body.mouthTrait).trim() : '';
+  const mouthTrait = mouthTraitRaw || undefined;
+  return { mimeType, buffer, apeId, overlays, lookKey, mouthTrait };
 }
 
 const GEMINI_HARD_BLOCK_FINISH_REASONS = new Set([
@@ -504,6 +552,10 @@ function resetVinylToyStateForTests() {
 module.exports = {
   PROMPT_VERSION,
   PROMPT_VERSION_LABEL,
+  UNSHAVEN_MOUTH_TRAIT_VALUES,
+  UNSHAVEN_MOUTH_PROMPT_BOOST,
+  isUnshavenMouthTrait,
+  fetchMouthTraitForToken,
   CINEMA_CGI_PROMPT,
   DEFAULT_GEMINI_IMAGE_MODEL,
   DEFAULT_RATE_BURST,

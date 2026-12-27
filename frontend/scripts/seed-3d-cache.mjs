@@ -5,16 +5,16 @@
  * ## Deterministic cache key (must match frontend/lib/vinylToy.js `buildLookCacheKey`)
  *
  *   sortedOverlays = overlay strings sorted alphabetically, joined by commas (empty → "")
- *   payload        = `v7.2-clean:${apeId}:${sortedOverlays}`
+ *   payload        = `v7.3-unshaven:${apeId}:${sortedOverlays}`
  *   lookKeyHex     = sha256(payload) as lowercase hex (64 chars)
  *
  * **Minted base ape (default editor state, no traits picked):** `overlays = []`
- *   → payload `v7.2-clean:377:` (example for AFA #377)
+ *   → payload `v7.3-unshaven:377:` (example for AFA #377)
  *
- * ## Blob object paths (@vercel/blob, prefix cgi-renders/v7_2_clean/)
+ * ## Blob object paths (@vercel/blob, prefix cgi-renders/v7_3_unshaven/)
  *
- *   Image:    cgi-renders/v7_2_clean/${lookKeyHex}.png
- *   Metadata: cgi-renders/v7_2_clean/${lookKeyHex}.meta.json
+ *   Image:    cgi-renders/v7_3_unshaven/${lookKeyHex}.png
+ *   Metadata: cgi-renders/v7_3_unshaven/${lookKeyHex}.meta.json
  *
  * Requires env: BLOB_READ_WRITE_TOKEN
  *
@@ -38,8 +38,8 @@ import sharp from 'sharp';
 import { put } from '@vercel/blob';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BLOB_PREFIX = 'cgi-renders/v7_2_clean';
-const PROMPT_VERSION = 'v7.2-clean';
+const BLOB_PREFIX = 'cgi-renders/v7_3_unshaven';
+const PROMPT_VERSION = 'v7.3-unshaven';
 
 function parseArgs(argv) {
   const out = { dir: '', overlays: [], dryRun: false, limit: Infinity };
@@ -62,7 +62,7 @@ function parseArgs(argv) {
 
 function buildLookCacheKey(apeId, overlays) {
   const sorted = [...overlays].map(String).filter(Boolean).sort().join(',');
-  return createHash('sha256').update(`v7.2-clean:${String(apeId)}:${sorted}`, 'utf8').digest('hex');
+  return createHash('sha256').update(`v7.3-unshaven:${String(apeId)}:${sorted}`, 'utf8').digest('hex');
 }
 
 function blobPaths(lookKeyHex) {
@@ -104,7 +104,7 @@ async function main() {
     const apeId = path.basename(name, path.extname(name));
     const lookKey = buildLookCacheKey(apeId, opts.overlays);
     const paths = blobPaths(lookKey);
-    const payloadPreview = `v7.2-clean:${apeId}:${[...opts.overlays].sort().join(',')}`;
+    const payloadPreview = `v7.3-unshaven:${apeId}:${[...opts.overlays].sort().join(',')}`;
 
     if (opts.dryRun) {
       console.log(`[dry-run] apeId=${apeId} lookKey=${lookKey}`);

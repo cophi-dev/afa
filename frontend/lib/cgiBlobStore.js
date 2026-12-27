@@ -1,4 +1,4 @@
-const BLOB_PREFIX = 'cgi-renders/v7_2_clean';
+const BLOB_PREFIX = 'cgi-renders/v7_3_unshaven';
 
 let blobWarned = false;
 
@@ -49,7 +49,7 @@ async function readCachedLookRender(lookKeyHex, env = process.env) {
     let metadata = {
       apeId: null,
       overlays: [],
-      promptVersion: 'v7.2-clean',
+      promptVersion: 'v7.3-unshaven',
       createdAt: metaHead.uploadedAt || new Date().toISOString(),
       imageUrl: metaHead.url,
     };

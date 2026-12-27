@@ -2219,7 +2219,7 @@ function App() {
                   ? 'Load the saved Cinema CGI for this exact combo (free)'
                   : (cgiQuotaExhausted
                     ? 'No free renders left today for new combos (midnight UTC)'
-                    : 'Feature-film CGI portrait (v7.2)')}
+                    : 'Feature-film CGI portrait (v7.3)')}
                 label={cgiHeroPrimaryLabel}
                 badge={cgiComboCachedKnown ? null : cgiHeroBadge}
                 furSourceUrl={cgiComboCachedKnown ? cgiCachedImageUrl : ''}

@@ -17,6 +17,7 @@ jest.mock('../../lib/vinylToy', () => {
     ...actual,
     callGeminiImageTransform: jest.fn().mockResolvedValue(mockGeminiResult),
     callGeminiImageTransformWithRetry: jest.fn().mockResolvedValue(mockGeminiResult),
+    fetchMouthTraitForToken: jest.fn().mockResolvedValue(null),
     getClientIp: jest.fn().mockReturnValue('127.0.0.1'),
   };
 });
@@ -107,5 +108,28 @@ describe('POST /api/vinyl-toy handler', () => {
       image: mockGeneratedB64,
     });
     expect(res.body.error).toBeUndefined();
+  });
+
+  it('passes unshaven mouth prompt boost to Gemini when mouthTrait is set', async () => {
+    const imageB64 = Buffer.from('input-png').toString('base64');
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        apeId: '9502',
+        overlays: [],
+        mouthTrait: 'Bored Unshaven Cigar',
+        image: imageB64,
+        mimeType: 'image/png',
+      },
+    };
+    const res = mockRes();
+    await vinylToyHandler(req, res);
+
+    expect(callGeminiImageTransformWithRetry).toHaveBeenCalled();
+    const geminiArgs = callGeminiImageTransformWithRetry.mock.calls[0][0];
+    expect(geminiArgs.prompt).toContain('FACIAL HAIR / UNSHAVEN FIDELITY');
+    expect(geminiArgs.prompt).toContain('UNSHAVEN MOUTH LOCK');
+    expect(res.statusCode).toBe(200);
   });
 });
