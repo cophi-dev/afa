@@ -1,5 +1,5 @@
 /** Xmas 2026 drop — showcase looks (3D renders + deep-link traits). */
-export const XMAS_2026_ENABLED = true;
+export const XMAS_2026_ENABLED = false;
 
 export const XMAS_SHOWCASE_LOOKS = [
   {

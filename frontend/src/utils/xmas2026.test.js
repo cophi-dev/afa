@@ -1,10 +1,15 @@
 import {
+  XMAS_2026_ENABLED,
   XMAS_SHOWCASE_LOOKS,
   XMAS_SPOTLIGHT_EXTRAS,
   XMAS_SPOTLIGHT_HANDS,
 } from './xmas2026';
 
 describe('xmas2026', () => {
+  it('keeps the holiday editor theme disabled', () => {
+    expect(XMAS_2026_ENABLED).toBe(false);
+  });
+
   it('features full Xmas set look first in the showcase', () => {
     expect(XMAS_SHOWCASE_LOOKS[0].id).toBe('6634');
     expect(XMAS_SHOWCASE_LOOKS[0].hand).toBe('candle');
