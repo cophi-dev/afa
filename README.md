@@ -10,7 +10,7 @@ Web studio for the [Ape Facing Apes](https://www.apefacingapes.com) collection: 
 
 - **Trait studio** — Build an AFA look from selectable layers (outfit, mouth, hat, eyes, hands, extras) with randomize and preset sets (e.g. Vegas).
 - **Live preview** — Server-side compositing via the Python API; animated loader while renders run.
-- **Mint awareness** — Minted gallery synced from chain / API; mint status check per token ID with link to [claim](https://www.apefacingapes.com/claim).
+- **Mint awareness** — Minted gallery synced from chain / API; mint status check per token ID with link to [claim](https://afa-editor.app/claim).
 - **Share previews** — Vercel middleware serves Open Graph HTML for bots (X, Discord, etc.) with composited preview images.
 
 ## Related projects
