@@ -10,7 +10,6 @@ export const LANDING_GRID_IMAGES = [
 
 /** Hover-swap pool (under public/landing/art/swap/). */
 export const LANDING_SWAP_IDS = [
-  '168',
   '674',
   '675',
   '677',

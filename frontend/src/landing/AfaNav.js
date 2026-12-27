@@ -28,6 +28,7 @@ export default function AfaNav({ active = 'landing' }) {
   const claimHref = active === 'landing' ? '#the-claim' : '/#the-claim';
 
   return (
+    <>
     <header className="afa-nav">
       <a href="/" className="afa-nav-logo" aria-label="Ape Facing Apes home" onClick={closeMenu}>
         <img src={LOGO_SRC} alt="" width="56" height="48" />
@@ -97,5 +98,7 @@ export default function AfaNav({ active = 'landing' }) {
         </a>
       </div>
     </header>
+    <div className="afa-nav-spacer" aria-hidden="true" />
+    </>
   );
 }

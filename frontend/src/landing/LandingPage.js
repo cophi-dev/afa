@@ -3,6 +3,10 @@ import { formatMintCount, useMintCount } from '../hooks/useMintCount';
 import AfaNav from './AfaNav';
 import RevealSection from './RevealSection';
 import HoverGridImage from './HoverGridImage';
+import LandingEditorShowcase from './LandingEditorShowcase';
+import LandingMintPreviewGrid from './LandingMintPreviewGrid';
+import { preloadGalleryImages } from './galleryImagePreload';
+import { GALLERY_CYCLE_POOL, gridSrcForId } from './hoverPool';
 import './LandingPage.css';
 
 const P = process.env.PUBLIC_URL || '';
@@ -46,6 +50,30 @@ const GRID_TILES = [
   { type: 'image', id: '2703' },
   { type: 'label', bg: '#6F5D70', lines: ['100%', 'HAND', 'DRAWN'] },
   { type: 'image', id: '698' },
+];
+
+const TEAM_MEMBERS = [
+  {
+    name: 'Gratwanderer',
+    role: 'Illustrator',
+    handle: '@Gratwanderer_',
+    href: 'https://x.com/Gratwanderer_',
+    photo: `${P}/landing/team/gratwanderer.png`,
+  },
+  {
+    name: 'Srsly',
+    role: 'Project Lead',
+    handle: '@seriouslyaped',
+    href: 'https://x.com/seriouslyaped',
+    photo: `${P}/landing/team/srsly.jpg`,
+  },
+  {
+    name: 'Cophi',
+    role: 'Project Manager',
+    handle: '@_cophi_',
+    href: 'https://x.com/_cophi_',
+    photo: `${P}/landing/team/cophi.jpg`,
+  },
 ];
 
 const EDITOR_FEATURES = [
@@ -163,6 +191,11 @@ export default function LandingPage() {
     };
   }, []);
 
+  useEffect(() => {
+    const gridSrcs = GRID_TILES.filter((t) => t.type === 'image').map((t) => gridSrcForId(t.id));
+    preloadGalleryImages([...GALLERY_CYCLE_POOL, ...gridSrcs]);
+  }, []);
+
   let imageCycleIndex = 0;
 
   return (
@@ -214,13 +247,7 @@ export default function LandingPage() {
           <div className="landing-container">
             <div className="landing-editor-grid">
               <RevealSection className="landing-editor-visual">
-                <div className="landing-editor-video-frame">
-                  <AutoplayVideo
-                    className="landing-editor-video"
-                    src={`${P}/overview.mp4`}
-                    aria-label="Preview of the AFA Editor"
-                  />
-                </div>
+                <LandingEditorShowcase />
               </RevealSection>
               <RevealSection className="landing-editor-copy">
                 <p className="landing-eyebrow">AFA Editor</p>
@@ -242,9 +269,6 @@ export default function LandingPage() {
                     </li>
                   ))}
                 </ul>
-                <a href="/editor" className="landing-btn landing-btn--primary landing-editor-cta">
-                  Launch editor
-                </a>
               </RevealSection>
             </div>
           </div>
@@ -346,6 +370,7 @@ export default function LandingPage() {
                 {ready && count == null ? 'Connecting to chain data…' : null}
               </p>
               <MintProgressBar count={count} total={total} className="landing-progress-bar" labelId="landing-progress-label" />
+              <LandingMintPreviewGrid count={count} />
               <div className="landing-progress-actions">
                 <a href={PROGRESS_HREF} className="landing-btn landing-btn--primary">
                   Open mint grid
@@ -354,6 +379,28 @@ export default function LandingPage() {
                   Claim now
                 </a>
               </div>
+            </RevealSection>
+          </div>
+        </section>
+
+        <section id="the-team" className="landing-team" aria-labelledby="landing-team-heading">
+          <div className="landing-container">
+            <RevealSection>
+              <h2 id="landing-team-heading" className="landing-team-title">
+                THE <span>TEAM</span>
+              </h2>
+              <ul className="landing-team-grid">
+                {TEAM_MEMBERS.map((member) => (
+                  <li key={member.name} className="landing-team-member">
+                    <img src={member.photo} alt="" width="160" height="160" className="landing-team-photo" />
+                    <p className="landing-team-name">{member.name}</p>
+                    <p className="landing-team-role">{member.role}</p>
+                    <a href={member.href} target="_blank" rel="noopener noreferrer" className="landing-team-handle">
+                      {member.handle}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </RevealSection>
           </div>
         </section>
