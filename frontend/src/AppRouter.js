@@ -1,17 +1,8 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import App from './App';
 import ClaimPage from './ClaimPage';
-import LandingPage from './LandingPage';
-import { hasEditorDeepLink } from './utils/editorDeepLink';
-
-function HomeRoute() {
-  const location = useLocation();
-  if (hasEditorDeepLink(location.search)) {
-    return <Navigate to={`/editor${location.search}`} replace />;
-  }
-  return <LandingPage />;
-}
+import HomeRoute from './HomeRoute';
 
 export default function AppRouter() {
   return (

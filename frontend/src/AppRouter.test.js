@@ -3,14 +3,14 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import App from './App';
 import ClaimPage from './ClaimPage';
-import LandingPage from './LandingPage';
+import LandingPage from './landing/LandingPage';
 import { hasEditorDeepLink } from './utils/editorDeepLink';
 
 jest.mock('./App', () => function MockEditor() {
   return <div data-testid="editor-app">Editor</div>;
 });
 
-jest.mock('./LandingPage', () => function MockLanding() {
+jest.mock('./landing/LandingPage', () => function MockLanding() {
   return <div data-testid="landing-page">Landing</div>;
 });
 

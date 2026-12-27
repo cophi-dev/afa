@@ -73,13 +73,12 @@ export default async function middleware(request) {
   const rawTokenId = url.searchParams.get('tokenId');
   const tokenId = rawTokenId ? String(rawTokenId).replace(/[^0-9]/g, '').slice(0, 4) : '';
   const queryString = url.searchParams.toString();
-
   let canonicalUrl = `${SITE_URL}${pathname}${queryString ? `?${queryString}` : ''}`;
   if (pathname === '/') {
     canonicalUrl = `${SITE_URL}/${queryString ? `?${queryString}` : ''}`;
   }
 
-  let title = 'AFA Editor';
+  let title = tokenId ? 'AFA Editor' : 'Ape Facing Apes';
   let description = 'Change your perspective with Ape Facing Apes';
   let ogImage = DEFAULT_IMAGE;
   let imageWidth = DEFAULT_IMAGE_WIDTH;
