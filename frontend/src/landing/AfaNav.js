@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './AfaNav.css';
 
+const PROGRESS_HREF = '/progress';
 const LOGO_SRC = `${process.env.PUBLIC_URL || ''}/landing/logo.png`;
 
 export default function AfaNav({ active = 'landing' }) {
@@ -43,7 +44,7 @@ export default function AfaNav({ active = 'landing' }) {
           EDITOR
         </a>
         <a
-          href="/progress"
+          href={PROGRESS_HREF}
           className={`afa-nav-link afa-nav-link--progress${active === 'progress' ? ' is-active' : ''}`}
         >
           PROGRESS

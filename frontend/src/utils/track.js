@@ -5,7 +5,7 @@
  */
 import { sessionSource } from './source';
 
-const ENDPOINT = 'https://afa-mint-progress.vercel.app/api/event';
+const ENDPOINT = '/api/event';
 
 export const track = (event, label) => {
     try {

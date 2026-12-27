@@ -99,7 +99,7 @@ function OverviewLoopVideo() {
 
 const DEFAULT_API_URL = 'https://afa-editor.ew.r.appspot.com';
 const MINT_SITE_URL = '/claim';
-const GRID_VIEW_URL = 'https://afa-mint-progress.vercel.app';
+const GRID_VIEW_URL = '/progress';
 const PREVIEW_CONCURRENCY = 2;
 const PREVIEW_RETRIES = 2;
 const PREVIEW_RETRY_COOLDOWN_MS = 15000;
@@ -452,8 +452,8 @@ function Footer() {
     return (
         <footer className="footer">
             <nav className="footer-nav" aria-label="AFA sites">
-                <a href={GRID_VIEW_URL} target="_blank" rel="noopener noreferrer">
-                    Mint progress: afa-mint-progress.vercel.app
+                <a href={GRID_VIEW_URL}>
+                    Mint progress
                 </a>
                 <a href={MINT_SITE_URL}>
                     Mint & Claim on afa-editor.app
@@ -695,7 +695,7 @@ function App() {
 
     useEffect(() => {
         let cancelled = false;
-        fetch(`${GRID_VIEW_URL}/api/mints`, { headers: { Accept: 'application/json' } })
+        fetch('/api/mints', { headers: { Accept: 'application/json' } })
             .then((response) => (response.ok ? response.json() : null))
             .then((data) => {
                 if (!cancelled && data && Number.isFinite(data.count)) setLiveMintCount(data.count);

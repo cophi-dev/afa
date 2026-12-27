@@ -767,6 +767,7 @@ body.landing-active {
   color: #15e5b4;
 }
 
+.landing-footer-social img,
 .landing-footer-social svg {
   display: block;
   width: 32px;
