@@ -1,7 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { formatMintCount, useMintCount } from '../hooks/useMintCount';
 import AfaNav from './AfaNav';
 import RevealSection from './RevealSection';
 import HoverGridImage from './HoverGridImage';
+import LandingEditorShowcase from './LandingEditorShowcase';
+import LandingMintPreviewGrid from './LandingMintPreviewGrid';
+import { preloadGalleryImages } from './galleryImagePreload';
+import { GALLERY_CYCLE_POOL, gridSrcForId } from './hoverPool';
 import './LandingPage.css';
 
 const P = process.env.PUBLIC_URL || '';
@@ -10,23 +15,28 @@ const PROGRESS_HREF = '/progress';
 const CLAIM_BLOCKS = [
   {
     title: 'Exclusivity',
-    body: 'Ape Facing Apes are available exclusively for BAYC Members. This is a community-driven, art-focused experience.',
+    body: 'Ape Facing Apes are available exclusively for BAYC members. This is a community-driven, art-focused experience.',
+    highlight: false,
   },
   {
     title: 'Security',
-    body: 'You will never need to connect your BAYC wallet. Your Ape Facing Ape will be minted into the wallet that holds the BAYC counterpart.',
+    body: 'You never need to connect your BAYC vault. Mint from any burner or hot wallet—your hand-drawn AFA is delivered straight into the wallet that holds the BAYC.',
+    highlight: true,
   },
   {
     title: 'Apebound Tokenomics',
-    body: 'Every Ape Facing Ape is bound to their original BAYC counterpart. If a BAYC changes hands, the new holder can claim the AFA counterpart for free (gas only) Ape Facing Apes can otherwise not be transferred or sold.',
+    body: 'Every Ape Facing Ape is bound to their original BAYC counterpart. If a BAYC changes hands, the new holder can claim the AFA counterpart for free (gas only). Ape Facing Apes can otherwise not be transferred or sold.',
+    highlight: false,
   },
   {
     title: 'Rights',
     body: 'We are a respectful contribution to the Ape ecosystem, and want to increase the marketability of your asset. You’ll have full IP rights.',
+    highlight: false,
   },
   {
     title: 'Gifting',
-    body: 'If you want to make one Ape happy, you can gift an AFA, and it will automatically be minted into their BAYC wallet. If you want to make many Apes happy, you can contact us directly to place a bulk order. Imagine gifting Eminem, Snoop, or founders Gordo and Garga their Ape?',
+    body: 'Gift an AFA and it is minted directly into the recipient’s BAYC wallet. Contact us for bulk gifting—imagine surprising Eminem, Snoop, or founders Gordo and Garga with their Ape?',
+    highlight: false,
   },
 ];
 
@@ -42,29 +52,135 @@ const GRID_TILES = [
   { type: 'image', id: '698' },
 ];
 
-function useMintCount() {
-  const [count, setCount] = useState(null);
+const TEAM_MEMBERS = [
+  {
+    name: 'Gratwanderer',
+    role: 'Illustrator',
+    handle: '@Gratwanderer_',
+    href: 'https://x.com/Gratwanderer_',
+    photo: `${P}/landing/team/gratwanderer.png`,
+  },
+  {
+    name: 'Srsly',
+    role: 'Project Lead',
+    handle: '@seriouslyaped',
+    href: 'https://x.com/seriouslyaped',
+    photo: `${P}/landing/team/srsly.jpg`,
+  },
+  {
+    name: 'Cophi',
+    role: 'Project Manager',
+    handle: '@_cophi_',
+    href: 'https://x.com/_cophi_',
+    photo: `${P}/landing/team/cophi.jpg`,
+  },
+];
+
+const EDITOR_FEATURES = [
+  {
+    kicker: '2D Studio',
+    title: 'Custom PFP scenes',
+    body: 'Layer backgrounds, traits, and poses into editorial-grade 2D compositions for any minted AFA.',
+  },
+  {
+    kicker: 'Backgrounds',
+    title: 'Curated sets & customs',
+    body: 'Drop your ape into signature AFA environments—or build bespoke backdrops for drops and social.',
+  },
+  {
+    kicker: 'Cinema CGI',
+    title: '3D vinyl renders',
+    body: 'Generate tactile Cinema CGI of any AFA or BAYC with holder tools baked into the editor.',
+  },
+];
+
+function useAutoplayVideo() {
+  const ref = useRef(null);
+
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/api/mints');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled && Number.isInteger(data.count)) setCount(data.count);
-      } catch {
-        /* optional */
-      }
-    })();
+    const el = ref.current;
+    if (!el) return undefined;
+
+    el.muted = true;
+    const tryPlay = () => {
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    };
+
+    tryPlay();
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') tryPlay();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    let observer;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) tryPlay();
+          });
+        },
+        { threshold: 0.15 },
+      );
+      observer.observe(el);
+    }
+
     return () => {
-      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      if (observer) observer.disconnect();
     };
   }, []);
-  return count;
+
+  return ref;
+}
+
+function AutoplayVideo({ className, src, 'aria-label': ariaLabel }) {
+  const ref = useAutoplayVideo();
+  return (
+    <video
+      ref={ref}
+      className={className}
+      src={src}
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      aria-label={ariaLabel}
+    />
+  );
+}
+
+function MintProgressBar({ count, total, className = '', labelId }) {
+  const pct = count != null ? Math.min(100, Math.max(0, (count / total) * 100)) : 0;
+  const label = count != null ? formatMintCount(count, total) : 'Live on-chain';
+
+  return (
+    <div className={`landing-mint-bar${className ? ` ${className}` : ''}`}>
+      <div className="landing-mint-bar-meta">
+        <span className="landing-mint-bar-label" id={labelId}>
+          Mint progress
+        </span>
+        <span className="landing-mint-bar-count">{label}</span>
+      </div>
+      <div
+        className="landing-mint-bar-track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={count ?? undefined}
+        aria-labelledby={labelId}
+      >
+        <div className="landing-mint-bar-fill" style={{ width: count != null ? `${pct}%` : '0%' }} />
+      </div>
+    </div>
+  );
 }
 
 export default function LandingPage() {
-  const mintCount = useMintCount();
+  const { count, total, ready } = useMintCount();
 
   useEffect(() => {
     document.documentElement.classList.add('landing-active');
@@ -75,6 +191,13 @@ export default function LandingPage() {
     };
   }, []);
 
+  useEffect(() => {
+    const gridSrcs = GRID_TILES.filter((t) => t.type === 'image').map((t) => gridSrcForId(t.id));
+    preloadGalleryImages([...GALLERY_CYCLE_POOL, ...gridSrcs]);
+  }, []);
+
+  let imageCycleIndex = 0;
+
   return (
     <div className="landing-page">
       <link rel="stylesheet" href={`${P}/landing/fonts/landing-fonts.css`} />
@@ -82,7 +205,11 @@ export default function LandingPage() {
       <main>
         <section className="landing-hero" aria-labelledby="landing-hero-title">
           <RevealSection className="landing-hero-inner" immediate>
-            <LandingHeroVideo />
+            <AutoplayVideo
+              className="landing-hero-video"
+              src={`${P}/landing/home.mp4`}
+              aria-label="Ape Facing Apes hero motion"
+            />
             <div className="landing-hero-wordmark">
               <img
                 src={`${P}/landing/logo-text.svg`}
@@ -95,7 +222,56 @@ export default function LandingPage() {
                 Ape Facing Apes
               </h1>
             </div>
+            <div className="landing-hero-actions">
+              <a href="/editor" className="landing-btn landing-btn--primary">
+                Open AFA Editor
+              </a>
+              <a href="/claim" className="landing-btn landing-btn--ghost">
+                Claim your Ape
+              </a>
+            </div>
           </RevealSection>
+        </section>
+
+        <div className="landing-live-strip" aria-live="polite">
+          <div className="landing-container landing-live-strip-inner">
+            <MintProgressBar count={count} total={total} labelId="landing-hero-mint-label" />
+            <a href={PROGRESS_HREF} className="landing-live-strip-link">
+              Live grid
+              <span aria-hidden>→</span>
+            </a>
+          </div>
+        </div>
+
+        <section id="the-editor" className="landing-editor" aria-labelledby="landing-editor-heading">
+          <div className="landing-container">
+            <div className="landing-editor-grid">
+              <RevealSection className="landing-editor-visual">
+                <LandingEditorShowcase />
+              </RevealSection>
+              <RevealSection className="landing-editor-copy">
+                <p className="landing-eyebrow">AFA Editor</p>
+                <h2 id="landing-editor-heading" className="landing-editor-heading">
+                  Build scenes.
+                  <br />
+                  <span>Ship 3D.</span>
+                </h2>
+                <p className="landing-editor-lede">
+                  The flagship studio for holders and fans—compose 2D PFPs, tune backgrounds, and render Cinema CGI
+                  vinyl for any AFA or BAYC without leaving afa-editor.app.
+                </p>
+                <ul className="landing-editor-features">
+                  {EDITOR_FEATURES.map((item) => (
+                    <li key={item.kicker}>
+                      <span className="landing-editor-feature-kicker">{item.kicker}</span>
+                      <strong>{item.title}</strong>
+                      <p>{item.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </RevealSection>
+            </div>
+          </div>
         </section>
 
         <section className="landing-statement">
@@ -118,6 +294,9 @@ export default function LandingPage() {
           </h2>
           <div className="landing-container">
             <RevealSection>
+              <p className="landing-art-intro">
+                Ten thousand hand-drawn portraits—each tile below cycles through the collection on its own rhythm.
+              </p>
               <div className="landing-art-grid">
                 {GRID_TILES.map((tile, i) => {
                   if (tile.type === 'label') {
@@ -139,9 +318,11 @@ export default function LandingPage() {
                     );
                   }
                   const src = `${P}/landing/art/grid/${tile.id}.jpg`;
+                  const cycleIdx = imageCycleIndex;
+                  imageCycleIndex += 1;
                   return (
                     <div key={tile.id} className="landing-art-cell landing-art-cell--image">
-                      <HoverGridImage defaultSrc={src} alt="" />
+                      <HoverGridImage defaultSrc={src} alt="" cycleIndex={cycleIdx} />
                     </div>
                   );
                 })}
@@ -154,14 +335,10 @@ export default function LandingPage() {
           <div className="landing-container landing-craft-inner">
             <div className="landing-craft-grid">
               <RevealSection className="landing-craft-video-wrap">
-                <video
+                <AutoplayVideo
                   className="landing-craft-video"
                   src={`${P}/landing/sketch.mp4`}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
+                  aria-label="Timelapse of hand-drawn AFA illustration"
                 />
               </RevealSection>
               <RevealSection className="landing-craft-copy">
@@ -181,6 +358,53 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <section id="the-progress" className="landing-progress" aria-labelledby="landing-progress-heading">
+          <div className="landing-container landing-progress-inner">
+            <RevealSection>
+              <p className="landing-eyebrow">On-chain</p>
+              <h2 id="landing-progress-heading" className="landing-progress-heading">
+                Live mint <span>progress</span>
+              </h2>
+              <p className="landing-progress-lede">
+                Follow the mint in real time—every claim updates the grid on afa-editor.app.{' '}
+                {ready && count == null ? 'Connecting to chain data…' : null}
+              </p>
+              <MintProgressBar count={count} total={total} className="landing-progress-bar" labelId="landing-progress-label" />
+              <LandingMintPreviewGrid count={count} />
+              <div className="landing-progress-actions">
+                <a href={PROGRESS_HREF} className="landing-btn landing-btn--primary">
+                  Open mint grid
+                </a>
+                <a href="/claim" className="landing-btn landing-btn--ghost">
+                  Claim now
+                </a>
+              </div>
+            </RevealSection>
+          </div>
+        </section>
+
+        <section id="the-team" className="landing-team" aria-labelledby="landing-team-heading">
+          <div className="landing-container">
+            <RevealSection>
+              <h2 id="landing-team-heading" className="landing-team-title">
+                THE <span>TEAM</span>
+              </h2>
+              <ul className="landing-team-grid">
+                {TEAM_MEMBERS.map((member) => (
+                  <li key={member.name} className="landing-team-member">
+                    <img src={member.photo} alt="" width="160" height="160" className="landing-team-photo" />
+                    <p className="landing-team-name">{member.name}</p>
+                    <p className="landing-team-role">{member.role}</p>
+                    <a href={member.href} target="_blank" rel="noopener noreferrer" className="landing-team-handle">
+                      {member.handle}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </RevealSection>
+          </div>
+        </section>
+
         <section id="the-claim" className="landing-claim" aria-labelledby="landing-claim-heading">
           <div className="landing-container">
             <RevealSection>
@@ -190,25 +414,26 @@ export default function LandingPage() {
             </RevealSection>
             <div className="landing-claim-blocks">
               {CLAIM_BLOCKS.map((block) => (
-                <RevealSection key={block.title} className="landing-claim-block">
+                <RevealSection
+                  key={block.title}
+                  className={`landing-claim-block${block.highlight ? ' landing-claim-block--highlight' : ''}`}
+                >
                   <h3>{block.title}</h3>
                   <p>{block.body}</p>
                 </RevealSection>
               ))}
             </div>
             <RevealSection className="landing-claim-cta">
-              <a href="/claim" className="landing-claim-btn">
-                CLAIM YOUR APE
+              <a href="/claim" className="landing-btn landing-btn--primary landing-claim-btn">
+                Claim your Ape
               </a>
               <p className="landing-claim-secondary">
                 <a href="/editor">Open the editor</a>
-                {mintCount != null ? (
+                {count != null ? (
                   <>
                     {' '}
                     ·{' '}
-                    <a href={PROGRESS_HREF}>
-                      {mintCount.toLocaleString()} / 10,000 minted
-                    </a>
+                    <a href={PROGRESS_HREF}>{formatMintCount(count, total)} minted</a>
                   </>
                 ) : null}
               </p>
@@ -253,22 +478,6 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
-    </div>
-  );
-}
-
-function LandingHeroVideo() {
-  return (
-    <div className="landing-hero-video-wrap">
-      <video
-        className="landing-hero-video"
-        src={`${P}/landing/home.mp4`}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-      />
     </div>
   );
 }

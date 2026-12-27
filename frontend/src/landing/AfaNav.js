@@ -28,14 +28,16 @@ export default function AfaNav({ active = 'landing' }) {
   const claimHref = active === 'landing' ? '#the-claim' : '/#the-claim';
 
   return (
+    <>
     <header className="afa-nav">
       <a href="/" className="afa-nav-logo" aria-label="Ape Facing Apes home" onClick={closeMenu}>
         <img src={LOGO_SRC} alt="" width="56" height="48" />
       </a>
 
       <nav className="afa-nav-center" aria-label="Primary">
-        <a href={artHref} className="afa-nav-link">THE ART</a>
-        <a href={claimHref} className="afa-nav-link">THE CLAIM</a>
+        <a href={artHref} className="afa-nav-link">
+          THE ART
+        </a>
         <a
           href="/editor"
           className={`afa-nav-link afa-nav-link--editor${active === 'editor' ? ' is-active' : ''}`}
@@ -47,6 +49,9 @@ export default function AfaNav({ active = 'landing' }) {
           className={`afa-nav-link afa-nav-link--progress${active === 'progress' ? ' is-active' : ''}`}
         >
           PROGRESS
+        </a>
+        <a href={claimHref} className="afa-nav-link">
+          THE CLAIM
         </a>
       </nav>
 
@@ -82,16 +87,18 @@ export default function AfaNav({ active = 'landing' }) {
         <a href="/editor" className="afa-nav-mobile-link" onClick={closeMenu}>
           EDITOR
         </a>
+        <a href="/progress" className="afa-nav-mobile-link" onClick={closeMenu}>
+          PROGRESS
+        </a>
         <a href={artHref} className="afa-nav-mobile-link" onClick={closeMenu}>
           THE ART
         </a>
         <a href={claimHref} className="afa-nav-mobile-link" onClick={closeMenu}>
           THE CLAIM
         </a>
-        <a href={PROGRESS_HREF} className="afa-nav-mobile-link" onClick={closeMenu}>
-          PROGRESS
-        </a>
       </div>
     </header>
+    <div className="afa-nav-spacer" aria-hidden="true" />
+    </>
   );
 }

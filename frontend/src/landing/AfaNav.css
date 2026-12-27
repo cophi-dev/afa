@@ -11,9 +11,12 @@
 }
 
 .afa-nav {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 50;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  transform: none !important;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -208,6 +211,13 @@
 .afa-nav-mobile-link:hover,
 .afa-nav-mobile-claim:hover {
   background: rgba(255, 255, 255, 0.06);
+}
+
+.afa-nav-spacer {
+  flex-shrink: 0;
+  width: 100%;
+  height: var(--afa-nav-h);
+  pointer-events: none;
 }
 
 /* Editor / claim pages use the same nav height for sticky offsets */
