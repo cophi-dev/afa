@@ -74,6 +74,17 @@ describe('localOverlays', () => {
     expect(resolved.fetchThirdAsset).toBe('');
   });
 
+  it('strips silvester-only overlays from the server fetch params', () => {
+    const resolved = resolveForegroundForLocalOverlays({
+      assetType: 'silvester_balloon_2027',
+      thirdAssetType: 'silvester_confetti_burst',
+      localHand: 'silvester_balloon_2027',
+      localBgExtra: 'silvester_confetti_burst',
+    });
+    expect(resolved.fetchAssetType).toBe('AFA');
+    expect(resolved.fetchThirdAsset).toBe('');
+  });
+
   it('keeps candle and snow on the main fetch when no local overlays', () => {
     const resolved = resolveForegroundForLocalOverlays({
       assetType: 'candle',

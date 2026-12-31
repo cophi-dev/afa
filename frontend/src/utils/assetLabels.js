@@ -103,7 +103,7 @@ export const ASSET_LABELS = {
     "hex_light": "Hex Light",
     "small_ape": "Tiny AFA",
     "confetti": "Confetti",
-    "silvester_confetti_burst": "Silvester Confetti",
+    "silvester_confetti_burst": "Confetti Burst (2027)",
     "snow": "Snow",
     "selfie": "Selfie Head",
     "transparent": "Transparent Background",

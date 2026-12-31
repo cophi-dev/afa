@@ -111,8 +111,10 @@ export function resolveForegroundForLocalOverlays({
   thirdAssetType = '',
   localHat = '',
   localOutfit = '',
+  localHand = '',
+  localBgExtra = '',
 } = {}) {
-  const hasLocal = Boolean(localHat || localOutfit);
+  const hasLocal = Boolean(localHat || localOutfit || localHand || localBgExtra);
   if (!hasLocal) {
     return {
       fetchAssetType: assetType,
@@ -121,11 +123,15 @@ export function resolveForegroundForLocalOverlays({
       foregroundExtra: '',
     };
   }
-  const foregroundHand = FOREGROUND_HAND_ASSETS.has(assetType) ? assetType : '';
-  const foregroundExtra = FOREGROUND_EXTRA_ASSETS.has(thirdAssetType) ? thirdAssetType : '';
+  const resolvedHand = isLocalHandAsset(assetType) ? '' : assetType;
+  const resolvedThird = isLocalBackgroundExtraAsset(thirdAssetType) ? '' : thirdAssetType;
+  const foregroundHand = FOREGROUND_HAND_ASSETS.has(resolvedHand) ? resolvedHand : '';
+  const foregroundExtra = FOREGROUND_EXTRA_ASSETS.has(resolvedThird) ? resolvedThird : '';
+  const peelHand = foregroundHand || isLocalHandAsset(assetType);
+  const peelExtra = foregroundExtra || isLocalBackgroundExtraAsset(thirdAssetType);
   return {
-    fetchAssetType: foregroundHand ? 'AFA' : assetType,
-    fetchThirdAsset: foregroundExtra ? '' : thirdAssetType,
+    fetchAssetType: peelHand ? 'AFA' : assetType,
+    fetchThirdAsset: peelExtra ? '' : thirdAssetType,
     foregroundHand,
     foregroundExtra,
   };
