@@ -7096,3 +7096,61 @@ body.apefest-body .mini-bar { background-color: #000 !important; }
   }
 
 }
+
+.seasonal-drop-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 214, 80, 0.12), rgba(255, 96, 128, 0.1));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.seasonal-drop-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-right: 4px;
+  color: var(--text-muted, #c8c8c8);
+}
+
+.seasonal-drop-bar-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(255, 210, 64, 0.22);
+  color: #ffe08a;
+}
+
+.seasonal-drop-pill {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.seasonal-drop-pill.is-on {
+  border-color: rgba(255, 210, 64, 0.55);
+  background: rgba(255, 210, 64, 0.16);
+}
+
+.seasonal-drop-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.seasonal-drop-pill--set {
+  margin-left: auto;
+}

@@ -92,7 +92,8 @@ export const ASSET_LABELS = {
     "baguette": "Baguette",
     "clubhouse": "Clubhouse Sketch",
     "matchstick": "Matchstick",
-    "balloon_moon": "2024 Balloon"
+    "balloon_moon": "2024 Balloon",
+    "silvester_balloon_2027": "2027 Balloon"
   },
   "extra": {
     "top_trader": "Top Trader",
@@ -102,6 +103,7 @@ export const ASSET_LABELS = {
     "hex_light": "Hex Light",
     "small_ape": "Tiny AFA",
     "confetti": "Confetti",
+    "silvester_confetti_burst": "Silvester Confetti",
     "snow": "Snow",
     "selfie": "Selfie Head",
     "transparent": "Transparent Background",
