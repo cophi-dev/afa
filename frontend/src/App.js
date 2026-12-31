@@ -40,8 +40,17 @@ import {
     fetchBlobWithLocalOverlays,
     isLocalHatAsset,
     isLocalOutfitAsset,
+    isLocalHandAsset,
+    isLocalBackgroundExtraAsset,
+    LOCAL_OVERLAY_IDS,
     resolveForegroundForLocalOverlays,
 } from './utils/localOverlays';
+import SilvesterDropBar from './components/SilvesterDropBar';
+import {
+    SILVESTER_2027_ENABLED,
+    SILVESTER_SPOTLIGHT_EXTRAS,
+    SILVESTER_SPOTLIGHT_HANDS,
+} from './utils/silvester2027';
 
 // ApeFest (10.17): while true, the "Add frame" button becomes the ApeFest toggle.
 // Set to false after ApeFest to restore "Add frame"; nothing else needs to change.
@@ -1117,18 +1126,20 @@ function App() {
       holdBackground();
       setShowLoader(true);
       setLoaderMessage(LOADER_MESSAGES[requestId % LOADER_MESSAGES.length]);
-      const resolvedBaseAsset = newSelectedAsset || 'AFA';
-    
         const localHat = isLocalHatAsset(newHatAsset) ? newHatAsset : '';
         const localOutfit = isLocalOutfitAsset(newSecondAsset) ? newSecondAsset : '';
+        const localHand = isLocalHandAsset(newSelectedAsset) ? newSelectedAsset : '';
+        const localBgExtra = isLocalBackgroundExtraAsset(newThirdAsset) ? newThirdAsset : '';
+        const assetForServer = localHand ? 'AFA' : (newSelectedAsset || 'AFA');
+        const thirdForServer = localBgExtra ? '' : (newThirdAsset || '');
         const {
             fetchAssetType,
             fetchThirdAsset,
             foregroundHand,
             foregroundExtra,
         } = resolveForegroundForLocalOverlays({
-            assetType: resolvedBaseAsset,
-            thirdAssetType: newThirdAsset || '',
+            assetType: assetForServer,
+            thirdAssetType: thirdForServer,
             localHat,
             localOutfit,
         });
@@ -1198,6 +1209,8 @@ function App() {
             let composedBase = await applyLocalOverlayPipeline(rawBlob, {
                 localHat,
                 localOutfit,
+                localHand,
+                localBgExtra,
                 foregroundHand,
                 foregroundExtra,
                 fetchForegroundBlob: foregroundHand || foregroundExtra
@@ -2455,6 +2468,32 @@ function App() {
 
           {traitEditorEnabled && (
             <>
+              {SILVESTER_2027_ENABLED && tokenId && (
+                <SilvesterDropBar
+                  handAsset={selectedAsset}
+                  extraAsset={thirdAsset}
+                  disabled={thirdAsset === 'selfie' || clubAsset === 'elite' || apefestActive}
+                  onToggleBalloon={() => {
+                    const next = selectedAsset === LOCAL_OVERLAY_IDS.HAND_BALLOON ? '' : LOCAL_OVERLAY_IDS.HAND_BALLOON;
+                    handleAssetChange({ target: { value: next } });
+                  }}
+                  onToggleConfetti={() => {
+                    const next = thirdAsset === LOCAL_OVERLAY_IDS.BG_CONFETTI ? '' : LOCAL_OVERLAY_IDS.BG_CONFETTI;
+                    handleThirdAssetChange({ target: { value: next } });
+                  }}
+                  onFullSet={() => {
+                    const fullOn = selectedAsset === LOCAL_OVERLAY_IDS.HAND_BALLOON
+                      && thirdAsset === LOCAL_OVERLAY_IDS.BG_CONFETTI;
+                    if (fullOn) {
+                      handleAssetChange({ target: { value: '' } });
+                      handleThirdAssetChange({ target: { value: '' } });
+                    } else {
+                      handleAssetChange({ target: { value: LOCAL_OVERLAY_IDS.HAND_BALLOON } });
+                      handleThirdAssetChange({ target: { value: LOCAL_OVERLAY_IDS.BG_CONFETTI } });
+                    }
+                  }}
+                />
+              )}
               <details className="panel-group" open>
                 <summary className="panel-summary">Style</summary>
                 <div className="panel-body">
@@ -2638,6 +2677,7 @@ function App() {
                                 disabled={thirdAsset === 'selfie' || clubAsset === 'elite'}
                             >
                                 <option value="">Select</option>
+                                <option value={LOCAL_OVERLAY_IDS.HAND_BALLOON}>2027 Balloon</option>
                                 <option value="candle">Candle</option>
                                 <option value="dr_bombay_strawberry_cream">Dr. Bombay Strawberry Cream</option>
                                 <option value="dr_bombay_baked_blueberry_muffin">Dr. Bombay Baked Blueberry Muffin</option>
@@ -2683,6 +2723,8 @@ function App() {
                               disabled={thirdAsset === 'selfie' || clubAsset === 'elite'}
                               fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="hand"
+                              spotlightValues={SILVESTER_2027_ENABLED ? SILVESTER_SPOTLIGHT_HANDS : null}
+                              spotlightLabel="2027"
                             />
                         </div>
                     </div>
@@ -2730,6 +2772,7 @@ function App() {
                           disabled={clubAsset === 'elite' || apefestActive}
                         >
                           <option value="">Select</option>
+                          <option value={LOCAL_OVERLAY_IDS.BG_CONFETTI}>Silvester Confetti</option>
                           <option value="snow">Snow</option>
                           <option value="top_trader">Top Trader</option>
                           <option value="top_trader_red">Top Trader Red</option>
@@ -2761,6 +2804,8 @@ function App() {
                               disabled={clubAsset === 'elite' || apefestActive}
                               fetchAssetBlob={fetchAssetBlobWithLocalOverlays}
                               crop="extra"
+                              spotlightValues={SILVESTER_2027_ENABLED ? SILVESTER_SPOTLIGHT_EXTRAS : null}
+                              spotlightLabel="2027"
                             />
                       </div>
                     </div>

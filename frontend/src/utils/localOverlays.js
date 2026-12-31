@@ -2,10 +2,14 @@
 export const LOCAL_OVERLAY_IDS = {
   HAT: 'xmas_cap',
   OUTFIT: 'xmas_jacket',
+  HAND_BALLOON: 'silvester_balloon_2027',
+  BG_CONFETTI: 'silvester_confetti_burst',
 };
 
 const HAT_LOCAL = new Set([LOCAL_OVERLAY_IDS.HAT]);
 const OUTFIT_LOCAL = new Set([LOCAL_OVERLAY_IDS.OUTFIT]);
+const HAND_LOCAL = new Set([LOCAL_OVERLAY_IDS.HAND_BALLOON]);
+const BG_EXTRA_LOCAL = new Set([LOCAL_OVERLAY_IDS.BG_CONFETTI]);
 
 /** Server-rendered foreground traits that must stay above client-side Xmas overlays. */
 export const FOREGROUND_HAND_ASSETS = new Set(['candle']);
@@ -16,6 +20,8 @@ const publicUrl = (p) => `${process.env.PUBLIC_URL || ''}${p}`;
 export const LOCAL_OVERLAY_IMAGE_SRC = {
   [LOCAL_OVERLAY_IDS.HAT]: publicUrl('/assets/xmas_cap.png'),
   [LOCAL_OVERLAY_IDS.OUTFIT]: publicUrl('/assets/xmas_jacket.png'),
+  [LOCAL_OVERLAY_IDS.HAND_BALLOON]: publicUrl('/assets/silvester_balloon_2027.webp'),
+  [LOCAL_OVERLAY_IDS.BG_CONFETTI]: publicUrl('/assets/silvester_confetti_burst.webp'),
 };
 
 const overlayImageCache = new Map();
@@ -48,8 +54,16 @@ export function isLocalOutfitAsset(value) {
   return OUTFIT_LOCAL.has(value);
 }
 
+export function isLocalHandAsset(value) {
+  return HAND_LOCAL.has(value);
+}
+
+export function isLocalBackgroundExtraAsset(value) {
+  return BG_EXTRA_LOCAL.has(value);
+}
+
 /**
- * Strip local-only overlay query params from a get-asset URL path (`/img/get-asset?...`).
+ * Strip client-only overlay query params from a get-asset URL path (`/img/get-asset?...`).
  */
 export function stripLocalOverlaysFromPath(pathWithQuery) {
   const qIndex = pathWithQuery.indexOf('?');
@@ -57,22 +71,36 @@ export function stripLocalOverlaysFromPath(pathWithQuery) {
   const params = new URLSearchParams(qIndex >= 0 ? pathWithQuery.slice(qIndex + 1) : '');
   const localHat = isLocalHatAsset(params.get('hatAssetType')) ? params.get('hatAssetType') : '';
   const localOutfit = isLocalOutfitAsset(params.get('secondAssetType')) ? params.get('secondAssetType') : '';
+  const localHand = isLocalHandAsset(params.get('assetType')) ? params.get('assetType') : '';
+  const localBgExtra = isLocalBackgroundExtraAsset(params.get('thirdAssetType'))
+    ? params.get('thirdAssetType')
+    : '';
   if (localHat) params.set('hatAssetType', '');
   if (localOutfit) params.set('secondAssetType', '');
+  if (localHand) params.set('assetType', 'AFA');
+  if (localBgExtra) params.set('thirdAssetType', '');
   const qs = params.toString();
   return {
     path: qs ? `${basePath}?${qs}` : basePath,
     localHat,
     localOutfit,
+    localHand,
+    localBgExtra,
   };
 }
 
 export function stripLocalOverlaysFromSearchParams(params) {
   const localHat = isLocalHatAsset(params.get('hatAssetType')) ? params.get('hatAssetType') : '';
   const localOutfit = isLocalOutfitAsset(params.get('secondAssetType')) ? params.get('secondAssetType') : '';
+  const localHand = isLocalHandAsset(params.get('assetType')) ? params.get('assetType') : '';
+  const localBgExtra = isLocalBackgroundExtraAsset(params.get('thirdAssetType'))
+    ? params.get('thirdAssetType')
+    : '';
   if (localHat) params.set('hatAssetType', '');
   if (localOutfit) params.set('secondAssetType', '');
-  return { localHat, localOutfit };
+  if (localHand) params.set('assetType', 'AFA');
+  if (localBgExtra) params.set('thirdAssetType', '');
+  return { localHat, localOutfit, localHand, localBgExtra };
 }
 
 /**
@@ -136,6 +164,42 @@ export async function stackForegroundOnBlob(baseBlob, foregroundBlob) {
   }
 }
 
+async function stackOverlayImageOnBlob(baseBlob, overlayId, { under = false } = {}) {
+  if (!overlayId) return baseBlob;
+  const overlay = await loadOverlayImage(overlayId);
+  const baseUrl = URL.createObjectURL(baseBlob);
+  try {
+    const base = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('base_decode_failed'));
+      img.src = baseUrl;
+    });
+    const w = base.naturalWidth || 1000;
+    const h = base.naturalHeight || 1000;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas_unavailable');
+    if (under) {
+      ctx.drawImage(overlay, 0, 0, w, h);
+      ctx.drawImage(base, 0, 0, w, h);
+    } else {
+      ctx.drawImage(base, 0, 0, w, h);
+      ctx.drawImage(overlay, 0, 0, w, h);
+    }
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((out) => {
+        if (!out) reject(new Error('overlay_stack_export_failed'));
+        else resolve(out);
+      }, 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(baseUrl);
+  }
+}
+
 export async function compositeLocalOverlays(blob, { localHat = '', localOutfit = '' } = {}) {
   if (!localHat && !localOutfit) return blob;
   const objectUrl = URL.createObjectURL(blob);
@@ -177,12 +241,17 @@ export async function applyLocalOverlayPipeline(
   {
     localHat = '',
     localOutfit = '',
+    localHand = '',
+    localBgExtra = '',
     foregroundHand = '',
     foregroundExtra = '',
     fetchForegroundBlob = null,
   } = {},
 ) {
   let composed = rawBlob;
+  if (localBgExtra) {
+    composed = await stackOverlayImageOnBlob(composed, localBgExtra, { under: true });
+  }
   if (localHat || localOutfit) {
     composed = await compositeLocalOverlays(composed, { localHat, localOutfit });
   }
@@ -190,11 +259,14 @@ export async function applyLocalOverlayPipeline(
     const fg = await fetchForegroundBlob({ foregroundHand, foregroundExtra });
     composed = await stackForegroundOnBlob(composed, fg);
   }
+  if (localHand) {
+    composed = await stackOverlayImageOnBlob(composed, localHand, { under: false });
+  }
   return composed;
 }
 
 export async function fetchBlobWithLocalOverlays(pathWithQuery, fetchBlob) {
-  const { path, localHat, localOutfit } = stripLocalOverlaysFromPath(pathWithQuery);
+  const { path, localHat, localOutfit, localHand, localBgExtra } = stripLocalOverlaysFromPath(pathWithQuery);
   const params = new URLSearchParams(path.indexOf('?') >= 0 ? path.split('?')[1] : '');
   const assetType = params.get('assetType') || 'AFA';
   const thirdAssetType = params.get('thirdAssetType') || '';
@@ -219,6 +291,8 @@ export async function fetchBlobWithLocalOverlays(pathWithQuery, fetchBlob) {
   return applyLocalOverlayPipeline(raw, {
     localHat,
     localOutfit,
+    localHand,
+    localBgExtra,
     foregroundHand,
     foregroundExtra,
     fetchForegroundBlob: foregroundHand || foregroundExtra

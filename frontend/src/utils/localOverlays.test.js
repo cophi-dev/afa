@@ -4,6 +4,8 @@ import {
   stripLocalOverlaysFromSearchParams,
   isLocalHatAsset,
   isLocalOutfitAsset,
+  isLocalHandAsset,
+  isLocalBackgroundExtraAsset,
   resolveForegroundForLocalOverlays,
   buildForegroundLayerSearchParams,
 } from './localOverlays';
@@ -16,6 +18,13 @@ describe('localOverlays', () => {
     expect(isLocalOutfitAsset('jacket')).toBe(false);
     expect(LOCAL_OVERLAY_IDS.HAT).toBe('xmas_cap');
     expect(LOCAL_OVERLAY_IDS.OUTFIT).toBe('xmas_jacket');
+  });
+
+  it('recognizes Silvester client overlay ids', () => {
+    expect(isLocalHandAsset('silvester_balloon_2027')).toBe(true);
+    expect(isLocalHandAsset('candle')).toBe(false);
+    expect(isLocalBackgroundExtraAsset('silvester_confetti_burst')).toBe(true);
+    expect(isLocalBackgroundExtraAsset('confetti')).toBe(false);
   });
 
   it('strips local hat and outfit params from get-asset paths', () => {
@@ -76,6 +85,16 @@ describe('localOverlays', () => {
     expect(resolved.foregroundExtra).toBe('');
     expect(resolved.fetchAssetType).toBe('candle');
     expect(resolved.fetchThirdAsset).toBe('snow');
+  });
+
+  it('strips Silvester hand and background extra from paths', () => {
+    const full = '/img/get-asset?tokenId=6634&assetType=silvester_balloon_2027&thirdAssetType=silvester_confetti_burst';
+    const { path, localHand, localBgExtra } = stripLocalOverlaysFromPath(full);
+    expect(localHand).toBe('silvester_balloon_2027');
+    expect(localBgExtra).toBe('silvester_confetti_burst');
+    expect(path).toContain('assetType=AFA');
+    expect(path).not.toContain('silvester_balloon');
+    expect(path).not.toContain('silvester_confetti');
   });
 
   it('builds a transparent foreground-only fetch for stacking', () => {

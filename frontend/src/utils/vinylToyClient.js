@@ -3,6 +3,8 @@ import {
   buildForegroundLayerSearchParams,
   isLocalHatAsset,
   isLocalOutfitAsset,
+  isLocalHandAsset,
+  isLocalBackgroundExtraAsset,
   resolveForegroundForLocalOverlays,
   stripLocalOverlaysFromSearchParams,
 } from './localOverlays';
@@ -110,28 +112,31 @@ export async function fetchComposed2dBlob({
   fetchFromAnyBase,
   pickerTilePathFn,
 }) {
-  const resolvedBaseAsset = selectedAsset || 'AFA';
   const localHat = isLocalHatAsset(hatAsset) ? hatAsset : '';
   const localOutfit = isLocalOutfitAsset(secondAsset) ? secondAsset : '';
+  const localHand = isLocalHandAsset(selectedAsset) ? selectedAsset : '';
+  const localBgExtra = isLocalBackgroundExtraAsset(thirdAsset) ? thirdAsset : '';
+  const assetForServer = localHand ? 'AFA' : (selectedAsset || 'AFA');
+  const thirdForServer = localBgExtra ? '' : (thirdAsset || '');
   const {
     fetchAssetType,
     fetchThirdAsset,
     foregroundHand,
     foregroundExtra,
   } = resolveForegroundForLocalOverlays({
-    assetType: resolvedBaseAsset,
-    thirdAssetType: thirdAsset || '',
+    assetType: assetForServer,
+    thirdAssetType: thirdForServer,
     localHat,
     localOutfit,
   });
   const queryParams = new URLSearchParams({
     tokenId: String(tokenId),
     assetType: fetchAssetType,
-    secondAssetType: secondAsset || '',
+    secondAssetType: localOutfit ? '' : (secondAsset || ''),
     thirdAssetType: fetchThirdAsset || '',
     mouthAssetType: mouthAsset || '',
     eyesAssetType: eyesAsset || '',
-    hatAssetType: hatAsset || '',
+    hatAssetType: localHat ? '' : (hatAsset || ''),
     clubAssetType: clubAsset || '',
   });
   stripLocalOverlaysFromSearchParams(queryParams);
@@ -143,6 +148,8 @@ export async function fetchComposed2dBlob({
   return applyLocalOverlayPipeline(rawBlob, {
     localHat,
     localOutfit,
+    localHand,
+    localBgExtra,
     foregroundHand,
     foregroundExtra,
     fetchForegroundBlob: foregroundHand || foregroundExtra
