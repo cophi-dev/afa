@@ -1142,6 +1142,8 @@ function App() {
             thirdAssetType: thirdForServer,
             localHat,
             localOutfit,
+            localHand,
+            localBgExtra,
         });
         const queryParams = new URLSearchParams({
             tokenId: newTokenId,

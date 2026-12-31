@@ -128,6 +128,8 @@ export async function fetchComposed2dBlob({
     thirdAssetType: thirdForServer,
     localHat,
     localOutfit,
+    localHand,
+    localBgExtra,
   });
   const queryParams = new URLSearchParams({
     tokenId: String(tokenId),
